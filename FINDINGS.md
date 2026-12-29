@@ -1,0 +1,69 @@
+# Jeep Control — test findings
+
+Vehicle: 2023 Wrangler Rubicon 4xe (JL). Reader: vLinker MC-IOS (STN1151) on the SGW bypass, 500 kbps bus (ATTP6).
+Panel: https://its3rr0rswrld.github.io/jeep-control/
+
+Status key: ✅ works · ⚠️ works with conditions/side effects · ❌ no effect · 🐞 harmful/remove · ⏳ untested
+
+## Doors / remote (ID 0x1C0)
+
+| Command | Frame | Result | Notes |
+|---|---|---|---|
+| Lock (silent) | `1C0 210000880000` ×1 | ✅ | Real fob's first-press frame. No horn. |
+| Lock + chirp | `1C0 210000880000` ×3 | ⏳ | Repeats make the car honk to confirm an already-locked door. |
+| Unlock | `1C0 830000880000` | ✅ | |
+| Unlock (alt) | `1C0 230000900000` | ✅ | Fob 1st-press unlock. |
+| Old "fob lock" | `1C0 210000800000` | ⚠️ | Locked with horn when burst ×15; same as silent when sent once. Horn comes from repeats, not the byte. |
+
+## Horn (UDS to BCM, 0x620 → reply 0x504)
+
+| Command | Sequence | Result | Notes |
+|---|---|---|---|
+| Horn (old) | `1003`, `2FD0AD0301`, wait 350 ms, `2FD0AD0300` | ⚠️ | ~1 s blast, not a chirp. |
+| Horn blip | same, wait 60 ms | ⏳ | Shortened. |
+| Horn hold | same, wait 450 ms | ⏳ | |
+
+## Lights
+
+| Command | Frame | Result | Notes |
+|---|---|---|---|
+| "Running / low / high / cabin / off" | `291 ...` (5 variants) | 🐞 | All five did the same thing: dimmed interior, blanked the instrument cluster ~1 s, it rebooted and threw alerts (washer fluid low), cycled exterior/brake lights. 0x291 is not light control. Removed. |
+| Turn left | `318 0100000000000000` | ✅ | |
+| Turn right | `318 0200000000000000` | ✅ | |
+| Real headlight/dimmer frame | — | ⏳ | Capture with Listen while flipping the physical switch. |
+
+## AUX switches (ID 0x314)
+
+| Command | Frame | Result |
+|---|---|---|
+| AUX on / alt / off | `314 5A0304` / `5A0302` / `000000` | ❌ No effect on this truck. Removed. |
+
+## Lockers / sway bar
+
+| Command | Frame | Result | Requirement |
+|---|---|---|---|
+| Rear locker | `25D 23FC00007F7F7F7F` | ⚠️ | Only works in 4WD (4-Hi/4-Lo per locker rules). |
+| Front + rear | `25D 13FC00007F7F7F7F` | ⚠️ | Same — needs 4WD mode. |
+| Unlock lockers | `25D 43FC00007F7F7F7F` | ⚠️ | Same. |
+| Sway bar toggle | `26F 0040FFFFFF7F7F7F` | ⚠️ | Needs 4WD mode. |
+
+Not needed for the app; kept here for reference.
+
+## UDS reads (0x620 → 0x504)
+
+| Read | Request | Result | Notes |
+|---|---|---|---|
+| Cabin temp | `22A010` | ❌ NO DATA (first try) | Likely panel bug: leftover pass filters + reader not told to listen on 0x504. Fixed — retest. |
+| BCM config 1 | `220146` | ❌ NO DATA (first try) | Same — retest. |
+| BCM config 2 | `220147` | ❌ NO DATA (first try) | Same — retest. |
+| AUX config | `22A051` | ❌ NO DATA (first try) | Same — retest. |
+
+## Live status reads (listen-only)
+
+| Value | ID / byte | Result |
+|---|---|---|
+| Battery % | `1F9` byte 4 | ⏳ |
+| Lock state | `1C8` byte 0 | ⏳ |
+| Drive mode | `141` byte 2 | ⏳ |
+| Tire PSI | `296` bytes 0–3 | ⏳ |
+| Speed | `08B` bytes 0–1 ÷ 20 | ⏳ |

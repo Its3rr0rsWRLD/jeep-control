@@ -209,13 +209,16 @@ class Link {
     log("SENT " + id + " # " + data + "  x" + times);
   }
   async sendUDS(header, seq) {                          // ISO-TP UDS; ELM adds the PCI byte. "~N" waits N ms. Logs replies.
-    await this.cmd("ATCAF1"); await this.cmd("ATSH " + header);
+    const rx = ({ "620": "504", "7E0": "7E8" })[header] || (parseInt(header, 16) + 8).toString(16).toUpperCase().padStart(3, "0");
+    await this.cmd("STFCP");                            // clear pass filters left over from Listen/Status
+    await this.cmd("ATCAF1"); await this.cmd("ATSH " + header); await this.cmd("ATCRA " + rx); await this.cmd("ATFCSH " + header);
     for (const s of seq) {
       if (s[0] === "~") { await wait(+s.slice(1)); continue; }
       this.raw = []; await this.cmd(s, 1600);
       const resp = this.raw.join(" ").replace(/\s+/g, " ").trim(); this.raw = null;
       log("UDS " + header + " " + s + " -> " + (resp || "(no reply)"));
     }
+    await this.cmd("ATCRA");                            // back to receiving every ID
   }
   async status(ms, onFrame) {                           // listen-only: decode the status broadcasts
     await this.cmd("ATCAF1"); await this.cmd("STFCP");
