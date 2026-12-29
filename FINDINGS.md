@@ -29,10 +29,36 @@ Status key: ✅ works · ⚠️ works with conditions/side effects · ❌ no eff
 
 | Command | Frame | Result | Notes |
 |---|---|---|---|
-| "Running / low / high / cabin / off" | `291 ...` (5 variants) | 🐞 | All five did the same thing: dimmed interior, blanked the instrument cluster ~1 s, it rebooted and threw alerts (washer fluid low), cycled exterior/brake lights. 0x291 is not light control. Removed. |
+| "Running / low / high / cabin / off" | `291 ...` (5 variants) | ⚠️ | **Likely a real lighting frame, not junk.** First attempt blanked/rebooted the cluster + threw alerts. On re-test it visibly dimmed the cabin/ambient lights as if the headlights came on, then the BCM snapped it back one cycle later — physical dial appears to re-assert and override a one-shot. Retest with the dial in **AUTO** and/or **Burst** so the frame keeps overriding the switch. Per-function byte candidates now in the panel's "Lights & body (experimental)" section. |
 | Turn left | `318 0100000000000000` | ✅ | Burst ×15 ≈ holding the stalk ~1 s, then 2 blinks. Now sent ×1 for a normal tap. |
 | Turn right | `318 0200000000000000` | ✅ | Same. |
 | Real headlight/dimmer frame | — | ⏳ | Capture with Listen while flipping the physical switch. |
+
+## Lights & body (candidates to test)
+
+Unverified community bytes added to the panel for testing. Sources: **SS** = "2018+ JL Wrangler CAN-C and CAN-IHS Message ID" spreadsheet; **PDF** = jlwranglerforums "JEEP HACKING CAN-C/CAN-IHS/UDS" thread 82139, CAN bus reference v2; **repo** = github.com/rstellhorn/jeep-jl-powernet-scripts. 291/318 are CAN-C (same 500k bus as the reader); 328/2D3 are CAN-IHS and may not respond on this reader.
+
+| Candidate | Frame | Claimed function | Source | Status |
+|---|---|---|---|---|
+| Running / parking | `291 0000010000000000` | byte2 &0x1 = running lights on | SS, PDF | ⏳ |
+| Headlights / low beam | `291 0000000000000002` | byte7 &0x2 = headlights on | SS | ⏳ |
+| High beam | `291 0000000000000004` | byte7 &0x4 = brights on | SS | ⏳ |
+| Fog lights | `291 0400000000000000` | byte0 &0x4 = fogs on | SS | ⏳ |
+| 291 combined example | `291 000000F000000000` | documented example: dims dash + turn-signal click | PDF | ⏳ |
+| Lights off | `291 0000000000000000` | all-zero light bitmap | SS | ⏳ |
+| Cabin / dome lights | `291 0000000000010000` | byte5 &0x1 = cabin lights | SS, PDF | ⏳ |
+| Dimmer low / high | `291 0000000000002200` / `…C800` | byte6 interior dimmer $22–$C8 | SS, PDF | ⏳ |
+| High-beam flash (momentary) | `318 0800000000000000` | byte0 &0x8 = momentary high beams | SS, PDF | ⏳ |
+| High-beam toggle | `318 0400000000000000` | byte0 &0x4 = high beams toggled on | SS, PDF | ⏳ |
+| Front wiper (wipe) | `318 1000000000000000` | right stalk = momentary front wipe | SS, PDF | ⏳ |
+| Front washer spray | `318 2000000000000000` | right stalk = momentary front mist spray | SS | ⏳ |
+| Rear wiper slow / fast | `318 0001000000000000` / `0003…` | rear wiper 1=slow, 3=fast | SS | ⏳ |
+| Rear washer spray | `318 0002000000000000` | rear = momentary rear mist spray | SS | ⏳ |
+| EVIC clear | `328 0000000000000000` | clear EVIC music-info display (CAN-IHS) | repo, SS | ⏳ |
+| Radio mute toggle | `2D3 0700010000000000` | byte2 = uConnect mute on/off (CAN-IHS) | repo, SS | ⏳ |
+| uConnect screen on/off | `2D3 0700200000000000` | byte2 = uConnect screen on/off (CAN-IHS) | SS | ⏳ |
+
+Excluded as out of scope / unsafe: `291`/`2FA` full light-lock-door frames where other bytes are unknown (could hit locks/doors); `overheadflash` UDS `2F D1BE` (repo comments conflict: "overhead courtesy light" vs "third brake light" — brake-signal-adjacent, left out); HVAC vent/fan (`2D3` vent, `273`, `783`) and `314` persistent settings (flash-with-lock, headlight-off delay) — not in the lights/body scope. Nothing touching brakes/airbags/steering/throttle/powertrain/gateway was added.
 
 ## AUX switches (ID 0x314)
 
