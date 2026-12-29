@@ -28,8 +28,8 @@ Status key: ✅ works · ⚠️ works with conditions/side effects · ❌ no eff
 | Command | Frame | Result | Notes |
 |---|---|---|---|
 | "Running / low / high / cabin / off" | `291 ...` (5 variants) | 🐞 | All five did the same thing: dimmed interior, blanked the instrument cluster ~1 s, it rebooted and threw alerts (washer fluid low), cycled exterior/brake lights. 0x291 is not light control. Removed. |
-| Turn left | `318 0100000000000000` | ✅ | |
-| Turn right | `318 0200000000000000` | ✅ | |
+| Turn left | `318 0100000000000000` | ✅ | Burst ×15 ≈ holding the stalk ~1 s, then 2 blinks. Now sent ×1 for a normal tap. |
+| Turn right | `318 0200000000000000` | ✅ | Same. |
 | Real headlight/dimmer frame | — | ⏳ | Capture with Listen while flipping the physical switch. |
 
 ## AUX switches (ID 0x314)
@@ -53,7 +53,7 @@ Not needed for the app; kept here for reference.
 
 | Read | Request | Result | Notes |
 |---|---|---|---|
-| Cabin temp | `22A010` | ❌ NO DATA (first try) | Likely panel bug: leftover pass filters + reader not told to listen on 0x504. Fixed — retest. |
+| Cabin temp | `22A010` | ❌ No 504 reply seen | Try 1: NO DATA (leftover filters). Try 2: clearing filters flooded the log with broadcasts (141/07C/08B/296/1C8/1F9) and the reader stopped. Now passes only 504 during reads. Retest. If still silent, the BCM may sit on a bus segment this bypass doesn't reach for UDS. |
 | BCM config 1 | `220146` | ❌ NO DATA (first try) | Same — retest. |
 | BCM config 2 | `220147` | ❌ NO DATA (first try) | Same — retest. |
 | AUX config | `22A051` | ❌ NO DATA (first try) | Same — retest. |
@@ -62,8 +62,8 @@ Not needed for the app; kept here for reference.
 
 | Value | ID / byte | Result |
 |---|---|---|
-| Battery % | `1F9` byte 4 | ⏳ |
-| Lock state | `1C8` byte 0 | ⏳ |
-| Drive mode | `141` byte 2 | ⏳ |
-| Tire PSI | `296` bytes 0–3 | ⏳ |
-| Speed | `08B` bytes 0–1 ÷ 20 | ⏳ |
+| Battery % | `1F9` byte 4 | ⚠️ Read 46% raw while dash showed 18%. Likely whole-pack SOC vs dash's usable-above-reserve %. Need a 2nd pair at another charge to map raw → dash. Example frame `1F9 7D 80 7D 03 2C 7D 00 00`. |
+| Lock state | `1C8` byte 0 | ✅ `00` = Unlocked confirmed. |
+| Hybrid mode | `141` byte 2 | ⚠️ Read `0x48` (frame `141 00 00 48 00 80 09 02 36`). This is the E-Selec hybrid mode, not the transfer case. Looks like a bitfield; mapping TBD. |
+| Tire PSI | `296` **bytes 3–6** | ✅ Frame `296 40 00 83 21 21 21 22 FF` → 33/33/33/34 FL/FR/RL/RR, matches the dash. (Bytes 0–3 were wrong.) |
+| Speed | `08B` bytes 0–1 ÷ 20 | ✅ 0 mph parked (all zeros). Needs a moving check. |

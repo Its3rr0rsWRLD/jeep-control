@@ -87,8 +87,8 @@
     <button class="cmd" data-kind="uds" data-h="620" data-seq="1003|2FD0AD0301|~450|2FD0AD0300">Horn hold</button>
   </div>
   <div class="row">
-    <button class="cmd" data-id="318" data-data="0100000000000000">Turn left</button>
-    <button class="cmd" data-id="318" data-data="0200000000000000">Turn right</button>
+    <button class="cmd" data-id="318" data-data="0100000000000000" data-once="1">Turn left</button>
+    <button class="cmd" data-id="318" data-data="0200000000000000" data-once="1">Turn right</button>
   </div>
   <p class="hint">The 291 "lights" frames rebooted your cluster &mdash; removed. We'll capture the real light/dimmer frame with Listen (flip the physical switch and watch the log). AUX did nothing on your truck &mdash; removed.</p>
 
@@ -210,15 +210,15 @@ class Link {
   }
   async sendUDS(header, seq) {                          // ISO-TP UDS; ELM adds the PCI byte. "~N" waits N ms. Logs replies.
     const rx = ({ "620": "504", "7E0": "7E8" })[header] || (parseInt(header, 16) + 8).toString(16).toUpperCase().padStart(3, "0");
-    await this.cmd("STFCP");                            // clear pass filters left over from Listen/Status
-    await this.cmd("ATCAF1"); await this.cmd("ATSH " + header); await this.cmd("ATCRA " + rx); await this.cmd("ATFCSH " + header);
+    await this.cmd("STFCP"); await this.cmd("STFAP " + rx + ",7FF");   // pass ONLY the module's reply ID
+    await this.cmd("ATCAF1"); await this.cmd("ATSH " + header); await this.cmd("ATFCSH " + header);
     for (const s of seq) {
       if (s[0] === "~") { await wait(+s.slice(1)); continue; }
       this.raw = []; await this.cmd(s, 1600);
       const resp = this.raw.join(" ").replace(/\s+/g, " ").trim(); this.raw = null;
       log("UDS " + header + " " + s + " -> " + (resp || "(no reply)"));
     }
-    await this.cmd("ATCRA");                            // back to receiving every ID
+    await this.cmd("STFCP");                            // back to receiving every ID
   }
   async status(ms, onFrame) {                           // listen-only: decode the status broadcasts
     await this.cmd("ATCAF1"); await this.cmd("STFCP");
@@ -253,10 +253,10 @@ for (const b of document.querySelectorAll("button.cmd[data-id], button.cmd[data-
   });
 const setD = (id, v) => { document.getElementById(id).textContent = v; };
 document.getElementById("statusBtn").onclick = () => guard("Status", () => link.status(12000, (id, d) => {
-  if (id === "1F9" && d.length >= 10) setD("d-batt", parseInt(d.substr(8, 2), 16) + "%");
+  if (id === "1F9" && d.length >= 10) setD("d-batt", parseInt(d.substr(8, 2), 16) + "% raw (" + d + ")");
   else if (id === "1C8") setD("d-lock", ({ "00": "Unlocked", "01": "Locked", "02": "Engine on" })[d.substr(0, 2)] || ("raw " + d.substr(0, 2)));
-  else if (id === "141" && d.length >= 6) setD("d-drive", ({ "08": "Electric", "00": "Hybrid", "40": "eSave" })[d.substr(4, 2)] || ("raw " + d.substr(4, 2)));
-  else if (id === "296" && d.length >= 8) setD("d-psi", [0, 1, 2, 3].map(i => parseInt(d.substr(i * 2, 2), 16)).join(" / "));
+  else if (id === "141" && d.length >= 6) setD("d-drive", "0x" + d.substr(4, 2) + " (" + d + ")");
+  else if (id === "296" && d.length >= 14) setD("d-psi", [3, 4, 5, 6].map(i => parseInt(d.substr(i * 2, 2), 16)).join(" / ") + "  FL/FR/RL/RR");
   else if (id === "08B" && d.length >= 4) setD("d-speed", (parseInt(d.substr(0, 4), 16) / 20).toFixed(0) + " mph");
 }));
 document.getElementById("csend").onclick = () => {
