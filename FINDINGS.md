@@ -29,10 +29,10 @@ Status key: ✅ works · ⚠️ works with conditions/side effects · ❌ no eff
 
 | Command | Frame | Result | Notes |
 |---|---|---|---|
-| "Running / low / high / cabin / off" | `291 ...` (5 variants) | ⚠️ | **Likely a real lighting frame, not junk.** First attempt blanked/rebooted the cluster + threw alerts. On re-test it visibly dimmed the cabin/ambient lights as if the headlights came on, then the BCM snapped it back one cycle later — physical dial appears to re-assert and override a one-shot. Retest with the dial in **AUTO** and/or **Burst** so the frame keeps overriding the switch. Per-function byte candidates now in the panel's "Lights & body (experimental)" section. |
+| 291 (all variants) | `291 000000F000000000` etc. | 🐞 | **291 triggers the instrument-cluster startup self-test** (gauge/needle sweep — RPM to full, power meter, fuel/temp sweep + bulb check) and resets the on-screen gauges; **NOT lighting control.** The "lights come on" is the bulb-check portion of that self-test, not controllable lighting. Radio/head-unit audio is unaffected — it's the cluster + on-screen gauges. Holding/bursting repeats the reset ~3×. **Buttons removed (disruptive).** Still fireable from the Custom frame box (`291` / `000000F000000000`) as a novelty gauge-sweep. |
 | Turn left | `318 0100000000000000` | ✅ | Burst ×15 ≈ holding the stalk ~1 s, then 2 blinks. Now sent ×1 for a normal tap. |
 | Turn right | `318 0200000000000000` | ✅ | Same. |
-| Real headlight/dimmer frame | — | ⏳ | Capture with Listen while flipping the physical switch. |
+| Real headlight/dimmer **command** frame | — | ⏳ | Still unknown. `128` byte 5 only *reads* light state (F8/F9) — it does not command. Next step: Action-finder on the physical headlight dial to find a non-`128` ID that changes with it. |
 
 ## Lights & body (candidates to test)
 
@@ -40,14 +40,7 @@ Unverified community bytes added to the panel for testing. Sources: **SS** = "20
 
 | Candidate | Frame | Claimed function | Source | Status |
 |---|---|---|---|---|
-| Running / parking | `291 0000010000000000` | byte2 &0x1 = running lights on | SS, PDF | ⏳ |
-| Headlights / low beam | `291 0000000000000002` | byte7 &0x2 = headlights on | SS | ⏳ |
-| High beam | `291 0000000000000004` | byte7 &0x4 = brights on | SS | ⏳ |
-| Fog lights | `291 0400000000000000` | byte0 &0x4 = fogs on | SS | ⏳ |
-| 291 combined example | `291 000000F000000000` | documented example: dims dash + turn-signal click | PDF | ⏳ |
-| Lights off | `291 0000000000000000` | all-zero light bitmap | SS | ⏳ |
-| Cabin / dome lights | `291 0000000000010000` | byte5 &0x1 = cabin lights | SS, PDF | ⏳ |
-| Dimmer low / high | `291 0000000000002200` / `…C800` | byte6 interior dimmer $22–$C8 | SS, PDF | ⏳ |
+| ~~291 light candidates~~ (removed) | `291 …` | ❌ 291 = cluster startup self-test / gauge-sweep, not lighting (see Lights table above). All 291 buttons removed. | SS, PDF | ✖️ |
 | High-beam flash (momentary) | `318 0800000000000000` | byte0 &0x8 = momentary high beams | SS, PDF | ⏳ |
 | High-beam toggle | `318 0400000000000000` | byte0 &0x4 = high beams toggled on | SS, PDF | ⏳ |
 | Front wiper (wipe) | `318 1000000000000000` | right stalk = momentary front wipe | SS, PDF | ⏳ |
