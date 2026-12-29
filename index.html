@@ -528,8 +528,14 @@ document.getElementById("cmpAB").onclick = async () => {
 };
 document.getElementById("statusBtn").onclick = () => guard("Status", async () => {
   let ev = null, e0 = null, e1 = null, raw141 = "", lk = "", ls = "";
+  // battery calibration points: raw46→18, raw34→13; add more and refit
+  const BATT_SLOPE = 0.4167, BATT_OFFSET = -1.17;
   await link.status(3000, (id, d) => {
-    if (id === "1F9" && d.length >= 10) setD("d-batt", parseInt(d.substr(8, 2), 16) + "% raw (" + d + ")");
+    if (id === "1F9" && d.length >= 10) {
+      const raw = parseInt(d.substr(8, 2), 16);
+      const est = Math.max(0, Math.min(100, Math.round(raw * BATT_SLOPE + BATT_OFFSET)));
+      setD("d-batt", est + "% (raw " + raw + ")");
+    }
     else if (id === "1C8") { lk = d; setD("d-lock", "1C8 " + d + (ls ? " · 060 " + ls : "")); }
     else if (id === "060") { ls = d; setD("d-lock", (lk ? "1C8 " + lk + " · " : "") + "060 " + d); }
     else if (id === "141" && d.length >= 6) { ev = !!(parseInt(d.substr(4, 2), 16) & 0x08); raw141 = d.substr(4, 2); }
