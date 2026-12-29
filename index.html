@@ -286,7 +286,7 @@ class Link {
   }
   async status(ms, onFrame) {                           // listen-only: decode the status broadcasts
     await this.cmd("ATCAF1"); await this.cmd("STFCP");
-    for (const id of ["1F9", "1C8", "141", "296", "08B", "060", "07C"]) await this.cmd("STFAP " + id + ",7FF");
+    for (const id of ["1F9", "1C8", "141", "296", "08B", "060", "07C", "15B"]) await this.cmd("STFAP " + id + ",7FF");
     this.onLine = l => { const t = l.replace(/\s/g, "").toUpperCase(), id = t.slice(0, 3), d = t.slice(3); if (/^[0-9A-F]{2,}$/.test(d)) onFrame(id, d); };
     this.done = null; await this.write("STM\r"); await wait(ms);
     this.onLine = null; if (!await this.cmd("", 800)) await this.cmd("", 900);
@@ -362,13 +362,22 @@ document.getElementById("ffind").onclick = () => {
     (h.dk === 0 ? "★ " : "  ") + h.id + (h.byte >= 0 ? " byte " + h.byte : " (event)") + "  — " + h.c + " changes" +
     (h.c === 2 * k ? " (2×" + k + ")" : "") + "\n     " + h.vals).join("\n");
 };
-document.getElementById("statusBtn").onclick = () => guard("Status", () => link.status(3000, (id, d) => {
-  if (id === "1F9" && d.length >= 10) setD("d-batt", parseInt(d.substr(8, 2), 16) + "% raw (" + d + ")");
-  else if (id === "1C8") setD("d-lock", ({ "00": "Unlocked", "01": "Locked", "02": "Engine on" })[d.substr(0, 2)] || ("raw " + d.substr(0, 2)));
-  else if (id === "141" && d.length >= 6) { const b = parseInt(d.substr(4, 2), 16); setD("d-drive", (b & 0x08 ? "Electric · engine off" : "Engine on") + "  (0x" + d.substr(4, 2) + ")"); }
-  else if (id === "296" && d.length >= 14) setD("d-psi", [3, 4, 5, 6].map(i => parseInt(d.substr(i * 2, 2), 16)).join(" / ") + "  FL/FR/RL/RR");
-  else if (id === "08B" && d.length >= 4) setD("d-speed", (parseInt(d.substr(0, 4), 16) / 20).toFixed(0) + " mph");
-}));
+document.getElementById("statusBtn").onclick = () => guard("Status", async () => {
+  let ev = null, e0 = null, e1 = null, raw141 = "", lk = "", ls = "";
+  await link.status(3000, (id, d) => {
+    if (id === "1F9" && d.length >= 10) setD("d-batt", parseInt(d.substr(8, 2), 16) + "% raw (" + d + ")");
+    else if (id === "1C8") { lk = d; setD("d-lock", "1C8 " + d + (ls ? " · 060 " + ls : "")); }
+    else if (id === "060") { ls = d; setD("d-lock", (lk ? "1C8 " + lk + " · " : "") + "060 " + d); }
+    else if (id === "141" && d.length >= 6) { ev = !!(parseInt(d.substr(4, 2), 16) & 0x08); raw141 = d.substr(4, 2); }
+    else if (id === "15B") { if (e0 === null) e0 = d; e1 = d; }
+    else if (id === "296" && d.length >= 14) setD("d-psi", [3, 4, 5, 6].map(i => parseInt(d.substr(i * 2, 2), 16)).join(" / ") + "  FL/FR/RL/RR");
+    else if (id === "08B" && d.length >= 4) setD("d-speed", (parseInt(d.substr(0, 4), 16) / 20).toFixed(0) + " mph");
+  });
+  // 141 bit 0x08 = electric drive active. If not, the 15B engine-runtime counter moving = engine running.
+  const eng = e0 === null ? null : e0 !== e1;
+  setD("d-drive", (ev ? "Electric drive" : eng === true ? "Engine running" : eng === false ? "Engine off (or vehicle off)" : "Not electric (15B not seen)")
+    + (raw141 ? "  (141=0x" + raw141 + (e0 !== null ? ", 15B " + (eng ? "ticking" : "still") : "") + ")" : ""));
+});
 document.getElementById("csend").onclick = () => {
   const id = document.getElementById("cid").value.trim().toUpperCase();
   const data = document.getElementById("cdata").value.trim().toUpperCase().replace(/[^0-9A-F]/g, "");

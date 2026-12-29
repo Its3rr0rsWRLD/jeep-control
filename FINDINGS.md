@@ -67,7 +67,7 @@ Routing that made reads work: pass only reply ID `504` (STFAP 504,7FF); for mult
 | Value | ID / byte | Result |
 |---|---|---|
 | Battery % | `1F9` byte 4 | ⚠️ Read 46% raw while dash showed 18%. Likely whole-pack SOC vs dash's usable-above-reserve %. Need a 2nd pair at another charge to map raw → dash. Example frame `1F9 7D 80 7D 03 2C 7D 00 00`. |
-| Lock state | `1C8` byte 0 | ✅ `00` = Unlocked confirmed. |
-| Powertrain state | `141` byte 2 | ✅ Not the E-Selec button — the live state. `0x48` in Hybrid and Electric (engine off), `0x40` in eSave (engine running). Bit `0x08` set = electric / engine off; clear = engine on. Expect Hybrid/Electric to flip to `0x40` when hard throttle starts the engine (to confirm). |
+| Lock state | `1C8` byte 0 | ❌ Community map wrong here: read `00` once while unlocked, later `02` ("engine on" per map) while just parked. Now shown raw with `060`. Find the real lock bit with the Action finder (fob lock/unlock N×). |
+| Powertrain state | `141` byte 2 | ⚠️ Bit `0x08` = electric drive active (`0x48` in Hybrid/Electric). `0x40` = not electric — seen in eSave with engine running AND with the vehicle fully off, so it can't mean "engine on" alone. Panel now adds `15B` (engine run-time counter): ticking during the read = engine running, still = engine off. |
 | Tire PSI | `296` **bytes 3–6** | ✅ Frame `296 40 00 83 21 21 21 22 FF` → 33/33/33/34 FL/FR/RL/RR, matches the dash. (Bytes 0–3 were wrong.) |
 | Speed | `08B` bytes 0–1 ÷ 20 | ✅ 0 mph parked (all zeros). Needs a moving check. |
