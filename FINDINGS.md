@@ -54,10 +54,13 @@ Not needed for the app; kept here for reference.
 
 | Read | Request | Result | Notes |
 |---|---|---|---|
-| Cabin temp | `22A010` | ❌ No 504 reply seen | Try 1: NO DATA (leftover filters). Try 2: clearing filters flooded the log with broadcasts (141/07C/08B/296/1C8/1F9) and the reader stopped. Now passes only 504 during reads. Retest. If still silent, the BCM may sit on a bus segment this bypass doesn't reach for UDS. |
-| BCM config 1 | `220146` | ❌ NO DATA (first try) | Same — retest. |
-| BCM config 2 | `220147` | ❌ NO DATA (first try) | Same — retest. |
-| AUX config | `22A051` | ❌ NO DATA (first try) | Same — retest. |
+| Extended session | `1003` | ✅ | Reply `50 03 00 14 00 C8` (P2 20 ms, P2* 200). |
+| Cabin temp | `22A010` | ✅ | Reply `62 A0 10 6B 90 E5…` → `0x6B` − 54 ≈ 53 °F. Confirm against real cabin temp. |
+| BCM config 1 (CSM1) | `220146` | ⚠️ partial | `62 01 46 10 30 76…` — first frame only (3 of 8 bytes). Flow-control fix pushed; retest for full bitmap. |
+| BCM config 2 (CSM2) | `220147` | ⚠️ partial | `62 01 47 B4 80 00…` — same. |
+| AUX config | `22A051` | ✅ | `62 A0 51 00 30 83` (complete, single frame). |
+
+Routing that made reads work: pass only reply ID `504` (STFAP 504,7FF); for multi-frame replies send flow control `30 00 00` to `620` (ATFCSH 620 / ATFCSD 300000 / ATFCSM1).
 
 ## Live status reads (listen-only)
 

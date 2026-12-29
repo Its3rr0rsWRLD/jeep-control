@@ -156,6 +156,25 @@ const REQUESTS = [
   { acceptAllDevices: true, optionalServices: [SVC, SVC2] },
 ];
 
+// Reassemble an ISO-TP reply from raw CAN data fields (hex, PCI byte first).
+function isotp(frames) {
+  let out = "", need = 0;
+  for (const f of frames) {
+    const t = parseInt(f[0], 16);
+    if (t === 0) { const n = parseInt(f.slice(0, 2), 16); return f.slice(2, 2 + n * 2); }          // single frame
+    if (t === 1) { need = parseInt(f.slice(1, 4), 16); out = f.slice(4); }                        // first frame
+    else if (t === 2 && need) out += f.slice(2);                                                   // consecutive
+  }
+  return need ? out.slice(0, need * 2) : out;
+}
+function decodeUDS(p) {
+  if (!p) return "";
+  if (p.startsWith("7F")) return "   [refused, code " + p.slice(4, 6) + "]";
+  if (p.startsWith("62A010") && p.length >= 8) return "   [cabin ≈ " + (parseInt(p.slice(6, 8), 16) - 54) + " °F]";
+  if (p.startsWith("5003")) return "   [extended session OK]";
+  return "";
+}
+
 class Link {
   constructor() { this.buf = ""; this.done = null; this.ack = false; this.onLine = null; this.raw = null; this.tries = 0; }
   notify = e => {
@@ -216,14 +235,17 @@ class Link {
   async sendUDS(header, seq) {                          // ISO-TP UDS; ELM adds the PCI byte. "~N" waits N ms. Logs replies.
     const rx = ({ "620": "504", "7E0": "7E8" })[header] || (parseInt(header, 16) + 8).toString(16).toUpperCase().padStart(3, "0");
     await this.cmd("STFCP"); await this.cmd("STFAP " + rx + ",7FF");   // pass ONLY the module's reply ID
-    await this.cmd("ATCAF1"); await this.cmd("ATSH " + header); await this.cmd("ATFCSH " + header);
+    await this.cmd("ATCAF1"); await this.cmd("ATSH " + header);
+    // multi-frame replies: send the "go ahead" (flow control 30 00 00) to the module's own ID, not the default
+    await this.cmd("ATFCSH " + header); await this.cmd("ATFCSD 300000"); await this.cmd("ATFCSM1");
     for (const s of seq) {
       if (s[0] === "~") { await wait(+s.slice(1)); continue; }
-      this.raw = []; await this.cmd(s, 1600);
-      const resp = this.raw.join(" ").replace(/\s+/g, " ").trim(); this.raw = null;
-      log("UDS " + header + " " + s + " -> " + (resp || "(no reply)"));
+      this.raw = []; await this.cmd(s, 2500);
+      const all = this.raw.map(l => l.replace(/\s/g, "").toUpperCase()); this.raw = null;
+      const p = isotp(all.filter(l => l.startsWith(rx)).map(l => l.slice(rx.length)));
+      log("UDS " + header + " " + s + " -> " + (p ? p.match(/../g).join(" ") : (all.join(" ") || "(no reply)")) + decodeUDS(p));
     }
-    await this.cmd("STFCP");                            // back to receiving every ID
+    await this.cmd("ATFCSM0"); await this.cmd("STFCP");   // back to defaults, receiving every ID
   }
   async pulse(header, gapMs) {                          // horn on/off as raw frames, no waiting for replies = shortest possible pulse
     await this.cmd("STFCP"); await this.cmd("ATCAF0"); await this.cmd("ATR0"); await this.cmd("ATSH " + header);
