@@ -81,11 +81,16 @@
   <label class="chk"><input type="checkbox" id="burst" checked> Burst non-lock commands (repeat ~15&times;) &mdash; more reliable</label>
 
   <h2>Horn &amp; signals</h2>
-  <p class="hint">Turn signals confirmed. Horn fires through the BCM &mdash; blip is short, hold is longer.</p>
+  <p class="hint">Horn on/off sent back-to-back with no waiting. Chirp is as short as the link allows; if it still sounds long, try Chirp 0.</p>
   <div class="row">
-    <button class="cmd" data-kind="uds" data-h="620" data-seq="1003|2FD0AD0301|~60|2FD0AD0300">Horn blip</button>
-    <button class="cmd" data-kind="uds" data-h="620" data-seq="1003|2FD0AD0301|~450|2FD0AD0300">Horn hold</button>
+    <button class="cmd" data-kind="pulse" data-h="620" data-gap="0">Chirp 0</button>
+    <button class="cmd" data-kind="pulse" data-h="620" data-gap="15">Chirp</button>
+    <button class="cmd" data-kind="pulse" data-h="620" data-gap="60">Blip</button>
   </div>
+  <div class="row">
+    <button class="cmd" data-kind="pulse" data-h="620" data-gap="450">Honk</button>
+  </div>
+  <p class="hint">For the car's own factory lock-chirp, use <b>Lock + chirp</b> above.</p>
   <div class="row">
     <button class="cmd" data-id="318" data-data="0100000000000000" data-once="1">Turn left</button>
     <button class="cmd" data-id="318" data-data="0200000000000000" data-once="1">Turn right</button>
@@ -220,6 +225,16 @@ class Link {
     }
     await this.cmd("STFCP");                            // back to receiving every ID
   }
+  async pulse(header, gapMs) {                          // horn on/off as raw frames, no waiting for replies = shortest possible pulse
+    await this.cmd("STFCP"); await this.cmd("ATCAF0"); await this.cmd("ATR0"); await this.cmd("ATSH " + header);
+    await this.write("0210030000000000\r"); await wait(60);          // extended session
+    await this.write("052FD0AD03010000\r");                          // horn ON
+    if (gapMs > 0) await wait(gapMs);
+    await this.write("052FD0AD03000000\r");                          // horn OFF
+    await wait(80); await this.write("052FD0AD03000000\r");          // OFF again in case the first was dropped
+    await this.cmd("", 400); await this.cmd("ATR1"); await this.cmd("ATCAF1");
+    log("PULSE " + header + " horn " + gapMs + " ms");
+  }
   async status(ms, onFrame) {                           // listen-only: decode the status broadcasts
     await this.cmd("ATCAF1"); await this.cmd("STFCP");
     for (const id of ["1F9", "1C8", "141", "296", "08B", "060", "07C"]) await this.cmd("STFAP " + id + ",7FF");
@@ -248,6 +263,7 @@ document.getElementById("listenAll").onclick = () => guard("Listen all", () => l
 for (const b of document.querySelectorAll("button.cmd[data-id], button.cmd[data-kind]"))
   b.onclick = () => guard(b.textContent.trim(), () => {
     if (b.dataset.kind === "uds") return link.sendUDS(b.dataset.h, b.dataset.seq.split("|"));
+    if (b.dataset.kind === "pulse") return link.pulse(b.dataset.h, +b.dataset.gap);
     const times = b.dataset.once ? 1 : (b.dataset.rep ? +b.dataset.rep : (document.getElementById("burst").checked ? 15 : 1));
     return link.send(b.dataset.id, b.dataset.data, times);
   });

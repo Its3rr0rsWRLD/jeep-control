@@ -20,8 +20,9 @@ Status key: ✅ works · ⚠️ works with conditions/side effects · ❌ no eff
 | Command | Sequence | Result | Notes |
 |---|---|---|---|
 | Horn (old) | `1003`, `2FD0AD0301`, wait 350 ms, `2FD0AD0300` | ⚠️ | ~1 s blast, not a chirp. |
-| Horn blip | same, wait 60 ms | ⏳ | Shortened. |
-| Horn hold | same, wait 450 ms | ⏳ | |
+| Horn blip (UDS, waits for reply) | same, wait 60 ms | ⚠️ | Still ~0.5 s — each step waited on a Bluetooth round trip. |
+| Chirp 0 / Chirp / Blip / Honk | raw frames, no waiting: `0210030000000000`, `052FD0AD03010000`, gap 0/15/60/450 ms, `052FD0AD03000000` | ⏳ | Pulse limited only by BLE write time. |
+| Factory lock chirp | Lock ×3 on `1C0` | ⏳ | The car's own short chirp. |
 
 ## Lights
 
