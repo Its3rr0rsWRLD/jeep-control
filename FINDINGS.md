@@ -14,6 +14,10 @@ Status key: ✅ works · ⚠️ works with conditions/side effects · ❌ no eff
 | Unlock | `1C0 830000880000` | ✅ | |
 | Unlock (alt) | `1C0 230000900000` | ✅ | Fob 1st-press unlock. |
 | Old "fob lock" | `1C0 210000800000` | ⚠️ | Locked with horn when burst ×15; same as silent when sent once. Horn comes from repeats, not the byte. |
+| Remote start | `1C0 690000800000` ×3 | ⏳ | Captured from the user's own factory fob on 1C0. Replay untested — may just work (like lock/unlock) or be rejected if the BCM expects a rolling counter. Factory remote-start comfort feature through the car's own interlocks (Park/closed); does NOT defeat the immobilizer. |
+| Remote stop | `1C0 6A0000800000` ×3 | ⏳ | Captured from the user's fob. |
+
+**1C0 byte0 = command code:** `21` keyfob lock · `23` keyfob unlock · `81` app lock · `83` app unlock · `69` remote start · `6A` remote stop. Rest of frame `0000800000` = idle.
 
 ## Horn (UDS to BCM, 0x620 → reply 0x504)
 

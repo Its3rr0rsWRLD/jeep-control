@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<!-- build: 20261229093750 -->
+<!-- build: 20261229094221 -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
 <title>Jeep Control (test)</title>
@@ -127,6 +127,11 @@
     <button class="cmd unlock" data-id="1C0" data-data="230000900000">Unlock (alt)</button>
   </div>
   <p class="hint">Silent = one press. Chirp = 3 presses, which makes the car honk to confirm an already-locked door.</p>
+  <div class="row">
+    <button class="cmd" data-id="1C0" data-data="690000800000" data-rep="3">Remote start</button>
+    <button class="cmd" data-id="1C0" data-data="6A0000800000" data-rep="3">Remote stop</button>
+  </div>
+  <p class="hint"><b>&#9888; Remote start runs the engine &mdash; outdoors only, never in a garage or enclosed space (carbon monoxide).</b> Captured from your own fob on 1C0; replay may just work or be rejected if the BCM wants a rolling counter.</p>
 
   <h2>Horn &amp; signals</h2>
   <p class="hint">Horn on/off sent back-to-back. Chirp short packs both into one Bluetooth write &mdash; the shortest this link can do.</p>
