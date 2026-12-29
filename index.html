@@ -56,7 +56,7 @@
   <div class="dash">
     <div><span>Battery</span><b id="d-batt">&mdash;</b></div>
     <div><span>Lock</span><b id="d-lock">&mdash;</b></div>
-    <div><span>Drive mode</span><b id="d-drive">&mdash;</b></div>
+    <div><span>Powertrain</span><b id="d-drive">&mdash;</b></div>
     <div><span>Tire PSI</span><b id="d-psi">&mdash;</b></div>
     <div><span>Speed</span><b id="d-speed">&mdash;</b></div>
   </div>
@@ -293,7 +293,7 @@ const setD = (id, v) => { document.getElementById(id).textContent = v; };
 document.getElementById("statusBtn").onclick = () => guard("Status", () => link.status(3000, (id, d) => {
   if (id === "1F9" && d.length >= 10) setD("d-batt", parseInt(d.substr(8, 2), 16) + "% raw (" + d + ")");
   else if (id === "1C8") setD("d-lock", ({ "00": "Unlocked", "01": "Locked", "02": "Engine on" })[d.substr(0, 2)] || ("raw " + d.substr(0, 2)));
-  else if (id === "141" && d.length >= 6) setD("d-drive", "0x" + d.substr(4, 2) + " (" + d + ")");
+  else if (id === "141" && d.length >= 6) { const b = parseInt(d.substr(4, 2), 16); setD("d-drive", (b & 0x08 ? "Electric · engine off" : "Engine on") + "  (0x" + d.substr(4, 2) + ")"); }
   else if (id === "296" && d.length >= 14) setD("d-psi", [3, 4, 5, 6].map(i => parseInt(d.substr(i * 2, 2), 16)).join(" / ") + "  FL/FR/RL/RR");
   else if (id === "08B" && d.length >= 4) setD("d-speed", (parseInt(d.substr(0, 4), 16) / 20).toFixed(0) + " mph");
 }));

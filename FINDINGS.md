@@ -68,6 +68,6 @@ Routing that made reads work: pass only reply ID `504` (STFAP 504,7FF); for mult
 |---|---|---|
 | Battery % | `1F9` byte 4 | ⚠️ Read 46% raw while dash showed 18%. Likely whole-pack SOC vs dash's usable-above-reserve %. Need a 2nd pair at another charge to map raw → dash. Example frame `1F9 7D 80 7D 03 2C 7D 00 00`. |
 | Lock state | `1C8` byte 0 | ✅ `00` = Unlocked confirmed. |
-| Hybrid mode | `141` byte 2 | ⚠️ Read `0x48` (frame `141 00 00 48 00 80 09 02 36`). This is the E-Selec hybrid mode, not the transfer case. Looks like a bitfield; mapping TBD. |
+| Powertrain state | `141` byte 2 | ✅ Not the E-Selec button — the live state. `0x48` in Hybrid and Electric (engine off), `0x40` in eSave (engine running). Bit `0x08` set = electric / engine off; clear = engine on. Expect Hybrid/Electric to flip to `0x40` when hard throttle starts the engine (to confirm). |
 | Tire PSI | `296` **bytes 3–6** | ✅ Frame `296 40 00 83 21 21 21 22 FF` → 33/33/33/34 FL/FR/RL/RR, matches the dash. (Bytes 0–3 were wrong.) |
 | Speed | `08B` bytes 0–1 ÷ 20 | ✅ 0 mph parked (all zeros). Needs a moving check. |
