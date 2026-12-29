@@ -75,7 +75,7 @@
   <button id="listenAll" class="ghost">Listen to everything (6s)</button>
 
   <h2>Action finder <span class="tag">read-only</span></h2>
-  <p class="hint">1) Set a time and tap Record. 2) While it records, do ONE action a counted number of times (e.g. lights on/off 12&times;). 3) Enter that count and tap Find. It lists the IDs/bytes that changed exactly that many times (or twice that, for on+off).</p>
+  <p class="hint">1) Set a time and tap Record. 2) While it records, do ONE action a counted number of times (e.g. lights on/off 12&times;). 3) Enter how many full on/off cycles you did and tap Find (tapping Find early stops the recording). It checks 1&ndash;4&times; your count, since one action can send several changes (press + release, on + off).</p>
   <div class="fbox">
     <label class="flabel" for="fsec">Seconds to record</label>
     <input id="fsec" class="fnum" type="number" inputmode="numeric" value="20" min="3" max="120" placeholder="Seconds to record">
@@ -87,6 +87,19 @@
     <button id="ffind" class="ghost">Find</button>
   </div>
   <pre id="finder" class="finder">no recording yet.</pre>
+
+  <h2>Compare two states <span class="tag">read-only</span></h2>
+  <p class="hint">Record A in one state (e.g. engine off), switch, record B (engine running), Compare.</p>
+  <div class="fbox">
+    <label class="flabel" for="csec">Seconds per state</label>
+    <input id="csec" class="fnum" type="number" inputmode="numeric" value="8" min="3" max="120" placeholder="Seconds per state">
+    <div class="row">
+      <button id="recA" class="ghost">Record state A</button>
+      <button id="recB" class="ghost">Record state B</button>
+    </div>
+    <button id="cmpAB" class="ghost">Compare</button>
+  </div>
+  <pre id="cmpout" class="finder">no states recorded yet.</pre>
 
   <h2>2 &middot; Send a command <span class="warn">&#9888; real</span></h2>
   <p class="hint">Documented fob/app frames on ID 1C0. These actually command the Jeep.</p>
@@ -293,17 +306,19 @@ class Link {
     await this.cmd("", 400); await this.cmd("ATR1"); await this.cmd("ATCAF1");
     log("PULSE " + header + " horn " + gapMs + " ms");
   }
+  stopRecording() { this.cancelRec = true; }            // ends a running recordAll early (it still stops ATMA cleanly)
   async recordAll(ms, onFrame, onTick) {                // listen-only: monitor everything, restarting if the reader's buffer fills
+    this.cancelRec = false;
     await this.cmd("ATCAF1"); await this.cmd("STFCP");
     const end = performance.now() + ms;
     this.onLine = l => { const t = l.replace(/\s/g, "").toUpperCase(); if (/^[0-9A-F]{4,}$/.test(t)) onFrame(t.slice(0, 3), t.slice(3)); else if (/BUFFER|STOPPED/.test(t)) this.stopped = true; };
-    while (performance.now() < end) {
+    while (performance.now() < end && !this.cancelRec) {
       this.stopped = false; this.done = null; await this.write("ATMA\r");
       const chunk = Math.min(end, performance.now() + 4000);
-      while (performance.now() < chunk && !this.stopped) { await wait(100); onTick?.(end - performance.now()); }
+      while (performance.now() < chunk && !this.stopped && !this.cancelRec) { await wait(100); onTick?.(end - performance.now()); }
       if (!await this.cmd("", 800)) await this.cmd("", 900);
     }
-    this.onLine = null;
+    this.onLine = null; this.cancelRec = false;
   }
   async status(ms, onFrame) {                           // listen-only: decode the status broadcasts
     await this.cmd("ATCAF1"); await this.cmd("STFCP");
@@ -342,13 +357,23 @@ const setD = (id, v) => { document.getElementById(id).textContent = v; };
 // ---- Action finder: track how often each ID / byte changes value, then match a counted action
 let rec = null;
 const fout = document.getElementById("finder");
+// one recording at a time; Find / Compare can stop it early and use what was captured so far
+let active = null;                                              // { kind: "find" | "state", done: Promise }
+const startRec = (kind, label, ms, onFrame, onDone) => {
+  if (busy) return false;
+  const a = { kind };
+  a.done = guard(label, () => link.recordAll(ms, onFrame, left => setStatus(label + "… " + Math.ceil(left / 1000) + " s", "busy")))
+    .then(onDone).finally(() => { if (active === a) active = null; });
+  active = a; return true;
+};
+const stopRec = async kind => { const a = active; if (a && a.kind === kind) { link.stopRecording(); await a.done; } };
 document.getElementById("frec").onclick = () => {
+  if (busy) return;
   const sec = Math.max(3, Math.min(120, +document.getElementById("fsec").value || 20));
-  rec = { ids: {}, frames: 0, sec };
-  fout.textContent = "recording " + sec + " s — do your action now…";
-  guard("Recording", () => link.recordAll(sec * 1000, (id, d) => {
-    rec.frames++;
-    const r = rec.ids[id] || (rec.ids[id] = { n: 0, last: null, ch: 0, b: [], bv: [], vals: {} });
+  const r0 = { ids: {}, frames: 0, sec };
+  if (!startRec("find", "Recording", sec * 1000, (id, d) => {
+    r0.frames++;
+    const r = r0.ids[id] || (r0.ids[id] = { n: 0, last: null, ch: 0, b: [], bv: [], vals: {} });
     r.n++;
     if (r.last !== null && d !== r.last) {
       r.ch++; r.vals[d] = (r.vals[d] || 0) + 1;
@@ -358,10 +383,19 @@ document.getElementById("frec").onclick = () => {
       }
     }
     r.last = d;
-  }, left => setStatus("Recording… " + Math.ceil(left / 1000) + " s", "busy"))
-    .then(() => { fout.textContent = "recorded " + rec.frames + " frames from " + Object.keys(rec.ids).length + " IDs. Enter the count and tap Find."; }));
+  }, () => { fout.textContent = "recorded " + r0.frames + " frames from " + Object.keys(r0.ids).length + " IDs. Enter the count and tap Find."; })) return;
+  rec = r0;
+  fout.textContent = "recording " + sec + " s — do your action now… (tap Find to stop early)";
 };
-document.getElementById("ffind").onclick = () => {
+// closest multiple m (1–4) of k to c; accepted within max(1, 5% of m·k) for a missed frame
+const multHit = (c, k) => {
+  let m = 1;
+  for (let j = 2; j <= 4; j++) if (Math.abs(c - j * k) < Math.abs(c - m * k)) m = j;
+  const d = Math.abs(c - m * k);
+  return d <= Math.max(1, Math.round(0.05 * m * k)) ? { m, d } : null;
+};
+document.getElementById("ffind").onclick = async () => {
+  if (active && active.kind === "find") { fout.textContent = "stopping recording…"; await stopRec("find"); }
   if (!rec) { fout.textContent = "record first."; return; }
   const k = +document.getElementById("fcount").value;
   if (!(k > 0)) { fout.textContent = "enter how many times you did the action."; return; }
@@ -371,17 +405,60 @@ document.getElementById("ffind").onclick = () => {
       if (!c) return;
       const distinct = r.bv[i] ? r.bv[i].size : 0;
       if (distinct > 6) return;                                     // counters / analog values, not a switch
-      const dk = Math.min(Math.abs(c - k), Math.abs(c - 2 * k));
-      if (dk <= 1) hits.push({ id, byte: i, c, dk, vals: [...r.bv[i]].sort().join(" ↔ "), n: r.n });
+      const h = multHit(c, k);
+      if (h) hits.push({ id, byte: i, c, dk: h.d, m: h.m, vals: [...r.bv[i]].sort().join(" ↔ "), n: r.n });
     });
-    if (r.n <= 2 * k + 1 && Math.min(Math.abs(r.n - k), Math.abs(r.n - 2 * k)) <= 1)   // event frames sent once per action
-      hits.push({ id, byte: -1, c: r.n, dk: Math.min(Math.abs(r.n - k), Math.abs(r.n - 2 * k)), vals: "frame seen " + r.n + "×, last " + r.last, n: r.n });
+    const he = multHit(r.n, k);                                     // event frames sent once (or a few times) per action
+    if (he) hits.push({ id, byte: -1, c: r.n, dk: he.d, m: he.m, vals: "frame seen " + r.n + "×, last " + r.last, n: r.n });
   }
-  hits.sort((a, b) => a.dk - b.dk || a.id.localeCompare(b.id));
-  if (!hits.length) { fout.textContent = "nothing changed " + k + "× or " + 2 * k + "×. Try again with a longer recording, or a count that includes on AND off."; return; }
-  fout.textContent = "matches for " + k + "× (or " + 2 * k + "×):\n\n" + hits.map(h =>
-    (h.dk === 0 ? "★ " : "  ") + h.id + (h.byte >= 0 ? " byte " + h.byte : " (event)") + "  — " + h.c + " changes" +
-    (h.c === 2 * k ? " (2×" + k + ")" : "") + "\n     " + h.vals).join("\n");
+  hits.sort((a, b) => (a.dk === 0 ? 0 : 1) - (b.dk === 0 ? 0 : 1) || a.dk - b.dk || a.m - b.m || a.id.localeCompare(b.id));
+  if (!hits.length) { fout.textContent = "nothing changed about 1–4× " + k + " (" + k + ", " + 2 * k + ", " + 3 * k + " or " + 4 * k + " times). Try a longer recording, and enter how many full on/off cycles you did."; return; }
+  fout.textContent = "matches for " + k + " cycles (checked 1–4×: " + [1, 2, 3, 4].map(m => m * k).join(" / ") + "):\n\n" + hits.map(h =>
+    (h.dk === 0 ? "★ " : "  ") + h.id + (h.byte >= 0 ? " byte " + h.byte : " (event)") + "  — " + h.c + (h.byte >= 0 ? " changes" : " frames") +
+    " (" + h.m + "×" + k + ")\n     " + h.vals).join("\n");
+};
+
+// ---- Compare two states: which IDs/bytes hold different values in state A vs state B (listen-only)
+const states = { A: null, B: null };
+const cout = document.getElementById("cmpout");
+const recState = which => {
+  if (busy) return;
+  const sec = Math.max(3, Math.min(120, +document.getElementById("csec").value || 8));
+  const st = { ids: {}, frames: 0, sec };
+  if (!startRec("state", "Recording " + which, sec * 1000, (id, d) => {
+    st.frames++;
+    const r = st.ids[id] || (st.ids[id] = { n: 0, bytes: [] });
+    r.n++;
+    for (let i = 0; i * 2 < d.length; i++) { const v = d.substr(i * 2, 2), m = r.bytes[i] || (r.bytes[i] = {}); m[v] = (m[v] || 0) + 1; }
+  }, () => { cout.textContent = "state " + which + ": " + st.frames + " frames from " + Object.keys(st.ids).length + " IDs." + (states.A && states.B ? " Tap Compare." : ""); })) return;
+  states[which] = st;
+  cout.textContent = "recording state " + which + " for " + sec + " s — hold the state steady… (tap Compare to stop early)";
+};
+document.getElementById("recA").onclick = () => recState("A");
+document.getElementById("recB").onclick = () => recState("B");
+document.getElementById("cmpAB").onclick = async () => {
+  if (active && active.kind === "state") { cout.textContent = "stopping recording…"; await stopRec("state"); }
+  const A = states.A, B = states.B;
+  if (!A || !B) { cout.textContent = "record state A and state B first."; return; }
+  const hits = [], onlyA = [], onlyB = [];
+  const fmt = m => "{" + Object.keys(m).sort().join(" ") + "}";
+  for (const id of new Set([...Object.keys(A.ids), ...Object.keys(B.ids)])) {
+    const a = A.ids[id], b = B.ids[id];
+    if (!a) { onlyB.push(id + " (" + b.n + " frames)"); continue; }
+    if (!b) { onlyA.push(id + " (" + a.n + " frames)"); continue; }
+    for (let i = 0; i < Math.max(a.bytes.length, b.bytes.length); i++) {
+      const ma = a.bytes[i], mb = b.bytes[i];
+      if (!ma || !mb) continue;
+      const ka = Object.keys(ma), kb = Object.keys(mb);
+      if (ka.length > 6 || kb.length > 6) continue;               // counters / analog values
+      if (ka.some(v => v in mb)) continue;                          // value sets overlap: doesn't separate the states
+      hits.push({ id, i, size: ka.length + kb.length, n: Math.min(a.n, b.n), txt: id + " byte " + i + ": A " + fmt(ma) + " vs B " + fmt(mb) + "   (" + a.n + "/" + b.n + " frames)" });
+    }
+  }
+  hits.sort((x, y) => x.size - y.size || y.n - x.n || x.id.localeCompare(y.id) || x.i - y.i);
+  cout.textContent = "clean differences A vs B (" + hits.length + "):\n" + (hits.length ? hits.map(h => (h.size === 2 ? "★ " : "  ") + h.txt).join("\n") : "  none") +
+    "\n\nonly in A (" + onlyA.length + "): " + (onlyA.join(", ") || "none") +
+    "\nonly in B (" + onlyB.length + "): " + (onlyB.join(", ") || "none");
 };
 document.getElementById("statusBtn").onclick = () => guard("Status", async () => {
   let ev = null, e0 = null, e1 = null, raw141 = "", lk = "", ls = "";
@@ -394,10 +471,10 @@ document.getElementById("statusBtn").onclick = () => guard("Status", async () =>
     else if (id === "296" && d.length >= 14) setD("d-psi", [3, 4, 5, 6].map(i => parseInt(d.substr(i * 2, 2), 16)).join(" / ") + "  FL/FR/RL/RR");
     else if (id === "08B" && d.length >= 4) setD("d-speed", (parseInt(d.substr(0, 4), 16) / 20).toFixed(0) + " mph");
   });
-  // 141 bit 0x08 = electric drive active. If not, the 15B engine-runtime counter moving = engine running.
+  // 141 bit 0x08 = electric drive active. Engine on vs off is NOT known yet: 15B stayed still with the engine running in eSave.
   const eng = e0 === null ? null : e0 !== e1;
-  setD("d-drive", (ev ? "Electric drive" : eng === true ? "Engine running" : eng === false ? "Engine off (or vehicle off)" : "Not electric (15B not seen)")
-    + (raw141 ? "  (141=0x" + raw141 + (e0 !== null ? ", 15B " + (eng ? "ticking" : "still") : "") + ")" : ""));
+  setD("d-drive", (raw141 ? (ev ? "Electric drive" : "Not electric (engine on or off — unknown)") : "Unknown (141 not seen)")
+    + "  (" + (raw141 ? "141=0x" + raw141 : "no 141") + ", " + (e0 === null ? "15B not seen" : "15B " + (eng ? "changed" : "still")) + ")");
 });
 document.getElementById("csend").onclick = () => {
   const id = document.getElementById("cid").value.trim().toUpperCase();
