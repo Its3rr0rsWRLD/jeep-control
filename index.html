@@ -55,14 +55,15 @@
   <h2>2 &middot; Send a command <span class="warn">&#9888; real</span></h2>
   <p class="hint">Documented fob/app frames on ID 1C0. These actually command the Jeep.</p>
   <div class="row">
-    <button class="cmd lock" data-id="1C0" data-data="810000880000">Lock (app)</button>
-    <button class="cmd unlock" data-id="1C0" data-data="830000880000">Unlock (app)</button>
+    <button class="cmd lock" data-id="1C0" data-data="210000880000" data-once="1">Lock (silent)</button>
+    <button class="cmd unlock" data-id="1C0" data-data="830000880000">Unlock</button>
   </div>
   <div class="row">
-    <button class="cmd lock" data-id="1C0" data-data="210000800000">Lock (fob)</button>
-    <button class="cmd unlock" data-id="1C0" data-data="230000900000">Unlock (fob)</button>
+    <button class="cmd lock" data-id="1C0" data-data="210000800000" data-once="1">Lock + chirp</button>
+    <button class="cmd unlock" data-id="1C0" data-data="230000900000">Unlock (alt)</button>
   </div>
-  <label class="chk"><input type="checkbox" id="burst" checked> Send a short burst (repeat ~15&times;) &mdash; more reliable</label>
+  <p class="hint">Silent lock sends once (a repeat is what makes the horn chirp &mdash; the car confirming an already-locked door).</p>
+  <label class="chk"><input type="checkbox" id="burst" checked> Burst non-lock commands (repeat ~15&times;) &mdash; more reliable</label>
 
   <h2>3 &middot; Custom frame</h2>
   <p class="hint">For testing whatever toggles we find. ID + data, both hex.</p>
@@ -166,7 +167,7 @@ document.getElementById("listen").onclick = () => guard("Listen 1C0", () => link
 document.getElementById("listenAll").onclick = () => guard("Listen all", () => link.listen(null, 6000));
 for (const b of document.querySelectorAll("button.cmd[data-id]"))
   b.onclick = () => guard(b.textContent.trim(), () =>
-    link.send(b.dataset.id, b.dataset.data, document.getElementById("burst").checked ? 15 : 1));
+    link.send(b.dataset.id, b.dataset.data, b.dataset.once ? 1 : (document.getElementById("burst").checked ? 15 : 1)));
 document.getElementById("csend").onclick = () => {
   const id = document.getElementById("cid").value.trim().toUpperCase();
   const data = document.getElementById("cdata").value.trim().toUpperCase().replace(/[^0-9A-F]/g, "");
