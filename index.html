@@ -66,6 +66,7 @@
     <div><span>Powertrain</span><b id="d-drive">&mdash;</b></div>
     <div><span>Tire PSI</span><b id="d-psi">&mdash;</b></div>
     <div><span>Speed</span><b id="d-speed">&mdash;</b></div>
+    <div><span>Lights</span><b id="d-lights">&mdash;</b></div>
   </div>
   <p class="hint">Decoded from community maps &mdash; sit in the Jeep and compare to your dash to confirm each one.</p>
 
@@ -100,6 +101,18 @@
     <button id="cmpAB" class="ghost">Compare</button>
   </div>
   <pre id="cmpout" class="finder">no states recorded yet.</pre>
+
+  <h2>Watch IDs <span class="tag">read-only</span></h2>
+  <p class="hint">Type CAN IDs (3 hex) separated by spaces or commas, e.g. <b>128 141 13B 081</b>. Watch shows each one's latest bytes, updating live; bytes that change during the watch are shown in [brackets]. Pure listening &mdash; sends nothing.</p>
+  <div class="fbox">
+    <label class="flabel" for="watchids">IDs to watch</label>
+    <input id="watchids" class="fnum" type="text" inputmode="latin" autocapitalize="characters" autocomplete="off" placeholder="128 141 13B 081" value="128 141">
+    <div class="row">
+      <button id="watchBtn" class="ghost">Watch (15s)</button>
+      <button id="watchStop" class="ghost">Stop</button>
+    </div>
+  </div>
+  <pre id="watchout" class="finder">no watch yet.</pre>
 
   <h2>2 &middot; Send a command <span class="warn">&#9888; real</span></h2>
   <p class="hint">Documented fob/app frames on ID 1C0. These actually command the Jeep.</p>
@@ -388,7 +401,7 @@ class Link {
   }
   async status(ms, onFrame) {                           // listen-only: decode the status broadcasts
     await this.cmd("ATCAF1"); await this.cmd("STFCP");
-    for (const id of ["1F9", "1C8", "141", "296", "08B", "060", "07C", "15B"]) await this.cmd("STFAP " + id + ",7FF");
+    for (const id of ["1F9", "1C8", "141", "296", "08B", "060", "07C", "15B", "128"]) await this.cmd("STFAP " + id + ",7FF");
     this.onLine = l => { const t = l.replace(/\s/g, "").toUpperCase(), id = t.slice(0, 3), d = t.slice(3); if (/^[0-9A-F]{2,}$/.test(d)) onFrame(id, d); };
     this.done = null; await this.write("STM\r"); await wait(ms);
     this.onLine = null; if (!await this.cmd("", 800)) await this.cmd("", 900);
@@ -526,6 +539,35 @@ document.getElementById("cmpAB").onclick = async () => {
     "\n\nonly in A (" + onlyA.length + "): " + (onlyA.join(", ") || "none") +
     "\nonly in B (" + onlyB.length + "): " + (onlyB.join(", ") || "none");
 };
+
+// ---- Watch IDs: listen-only, show latest bytes of chosen IDs, [bracket] any byte that changed
+const watchOut = document.getElementById("watchout");
+document.getElementById("watchBtn").onclick = () => {
+  const ids = (document.getElementById("watchids").value.toUpperCase().match(/[0-9A-F]{3}/g) || []);
+  if (!ids.length) { watchOut.textContent = "enter one or more 3-hex IDs (e.g. 128 141)."; return; }
+  const want = new Set(ids), seen = {};
+  const render = () => {
+    watchOut.textContent = ids.map(id => {
+      const s = seen[id];
+      if (!s) return id + "  (waiting)";
+      const bytes = (s.last.match(/../g) || []).map((b, i) => s.changed.has(i) ? "[" + b + "]" : b);
+      return id + "  " + bytes.join(" ");
+    }).join("\n");
+  };
+  render();
+  guard("Watch", () => link.recordAll(15000, (id, d) => {
+    if (!want.has(id)) return;
+    const s = seen[id] || (seen[id] = { last: d, changed: new Set() });
+    if (s.last !== d) {
+      for (let i = 0; i * 2 < Math.max(d.length, s.last.length); i++)
+        if (d.substr(i * 2, 2) !== s.last.substr(i * 2, 2)) s.changed.add(i);
+      s.last = d;
+    }
+    render();
+  }, left => setStatus("Watch… " + Math.ceil(left / 1000) + " s", "busy")));
+};
+document.getElementById("watchStop").onclick = () => link.stopRecording();
+
 document.getElementById("statusBtn").onclick = () => guard("Status", async () => {
   let ev = null, e0 = null, e1 = null, raw141 = "", lk = "", ls = "";
   // battery calibration points: raw46→18, raw34→13; add more and refit
@@ -542,6 +584,7 @@ document.getElementById("statusBtn").onclick = () => guard("Status", async () =>
     else if (id === "15B") { if (e0 === null) e0 = d; e1 = d; }
     else if (id === "296" && d.length >= 14) setD("d-psi", [3, 4, 5, 6].map(i => parseInt(d.substr(i * 2, 2), 16)).join(" / ") + "  FL/FR/RL/RR");
     else if (id === "08B" && d.length >= 4) setD("d-speed", (parseInt(d.substr(0, 4), 16) / 20).toFixed(0) + " mph");
+    else if (id === "128" && d.length >= 12) { const v = parseInt(d.substr(10, 2), 16); setD("d-lights", v === 0xF9 ? "On" : v === 0xF8 ? "Off" : "raw " + d.substr(10, 2)); }
   });
   // 141 bit 0x08 = electric drive active. Engine on vs off is NOT known yet: 15B stayed still with the engine running in eSave.
   const eng = e0 === null ? null : e0 !== e1;
