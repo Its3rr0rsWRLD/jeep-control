@@ -74,35 +74,23 @@
     <button class="cmd unlock" data-id="1C0" data-data="830000880000">Unlock</button>
   </div>
   <div class="row">
-    <button class="cmd lock" data-id="1C0" data-data="210000800000" data-once="1">Lock + chirp</button>
+    <button class="cmd lock" data-id="1C0" data-data="210000880000" data-rep="3">Lock + chirp</button>
     <button class="cmd unlock" data-id="1C0" data-data="230000900000">Unlock (alt)</button>
   </div>
-  <p class="hint">Silent lock sends once (a repeat is what makes the horn chirp &mdash; the car confirming an already-locked door).</p>
+  <p class="hint">Silent = one press. Chirp = 3 presses, which makes the car honk to confirm an already-locked door.</p>
   <label class="chk"><input type="checkbox" id="burst" checked> Burst non-lock commands (repeat ~15&times;) &mdash; more reliable</label>
 
-  <h2>Horn &amp; lights <span class="warn">&#9888; experimental</span></h2>
-  <p class="hint">Byte guesses from community maps &mdash; some may do nothing or something unexpected. Watch the Jeep.</p>
+  <h2>Horn &amp; signals</h2>
+  <p class="hint">Turn signals confirmed. Horn fires through the BCM &mdash; blip is short, hold is longer.</p>
   <div class="row">
-    <button class="cmd" data-kind="uds" data-h="620" data-seq="1003|2FD0AD0301|~350|2FD0AD0300">Horn chirp</button>
-    <button class="cmd" data-id="291" data-data="0000000001000000">Running lights</button>
-  </div>
-  <div class="row">
-    <button class="cmd" data-id="291" data-data="0000000000020000">Low beam</button>
-    <button class="cmd" data-id="291" data-data="0000000000040000">High beam</button>
-  </div>
-  <div class="row">
-    <button class="cmd" data-id="291" data-data="0000000000000001">Cabin light</button>
-    <button class="cmd" data-id="291" data-data="0000000000000000">Lights off</button>
+    <button class="cmd" data-kind="uds" data-h="620" data-seq="1003|2FD0AD0301|~60|2FD0AD0300">Horn blip</button>
+    <button class="cmd" data-kind="uds" data-h="620" data-seq="1003|2FD0AD0301|~450|2FD0AD0300">Horn hold</button>
   </div>
   <div class="row">
     <button class="cmd" data-id="318" data-data="0100000000000000">Turn left</button>
     <button class="cmd" data-id="318" data-data="0200000000000000">Turn right</button>
   </div>
-  <div class="row">
-    <button class="cmd" data-id="314" data-data="5A0304">AUX on</button>
-    <button class="cmd" data-id="314" data-data="5A0302">AUX alt</button>
-    <button class="cmd" data-id="314" data-data="000000">AUX off</button>
-  </div>
+  <p class="hint">The 291 "lights" frames rebooted your cluster &mdash; removed. We'll capture the real light/dimmer frame with Listen (flip the physical switch and watch the log). AUX did nothing on your truck &mdash; removed.</p>
 
   <h2>Lockers &amp; sway bar <span class="warn">&#9888; parked only</span></h2>
   <p class="hint">Rubicon diff-lock + sway-bar request frames. Do these stopped, in the right gear.</p>
@@ -257,7 +245,8 @@ document.getElementById("listenAll").onclick = () => guard("Listen all", () => l
 for (const b of document.querySelectorAll("button.cmd[data-id], button.cmd[data-kind]"))
   b.onclick = () => guard(b.textContent.trim(), () => {
     if (b.dataset.kind === "uds") return link.sendUDS(b.dataset.h, b.dataset.seq.split("|"));
-    return link.send(b.dataset.id, b.dataset.data, b.dataset.once ? 1 : (document.getElementById("burst").checked ? 15 : 1));
+    const times = b.dataset.once ? 1 : (b.dataset.rep ? +b.dataset.rep : (document.getElementById("burst").checked ? 15 : 1));
+    return link.send(b.dataset.id, b.dataset.data, times);
   });
 const setD = (id, v) => { document.getElementById(id).textContent = v; };
 document.getElementById("statusBtn").onclick = () => guard("Status", () => link.status(12000, (id, d) => {
