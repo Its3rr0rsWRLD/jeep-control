@@ -104,6 +104,28 @@
     <button class="cmd" data-id="314" data-data="000000">AUX off</button>
   </div>
 
+  <h2>Lockers &amp; sway bar <span class="warn">&#9888; parked only</span></h2>
+  <p class="hint">Rubicon diff-lock + sway-bar request frames. Do these stopped, in the right gear.</p>
+  <div class="row">
+    <button class="cmd" data-id="25D" data-data="23FC00007F7F7F7F">Rear locker</button>
+    <button class="cmd" data-id="25D" data-data="13FC00007F7F7F7F">Front+rear</button>
+  </div>
+  <div class="row">
+    <button class="cmd" data-id="25D" data-data="43FC00007F7F7F7F">Unlock lockers</button>
+    <button class="cmd" data-id="26F" data-data="0040FFFFFF7F7F7F">Sway bar toggle</button>
+  </div>
+
+  <h2>UDS reads <span class="tag">ask a module</span></h2>
+  <p class="hint">Sends a question to the BCM and logs the raw reply below. Cabin temp &deg;F &approx; reply byte &minus; 54.</p>
+  <div class="row">
+    <button class="cmd" data-kind="uds" data-h="620" data-seq="1003|22A010">Cabin temp</button>
+    <button class="cmd" data-kind="uds" data-h="620" data-seq="1003|220146">BCM config 1</button>
+  </div>
+  <div class="row">
+    <button class="cmd" data-kind="uds" data-h="620" data-seq="1003|220147">BCM config 2</button>
+    <button class="cmd" data-kind="uds" data-h="620" data-seq="1003|22A051">AUX config</button>
+  </div>
+
   <h2>3 &middot; Custom frame</h2>
   <p class="hint">For testing whatever toggles we find. ID + data, both hex.</p>
   <div class="row">
@@ -111,6 +133,17 @@
     <input id="cdata" placeholder="data (e.g. 830000880000)" autocapitalize="characters" autocomplete="off">
   </div>
   <button id="csend" class="cmd">Send custom frame</button>
+
+  <h2>4 &middot; Custom UDS</h2>
+  <p class="hint">Any UDS service to any module, with the reply logged. Read = 22&lt;DID&gt;, write = 2E&lt;DID&gt;&lt;data&gt;, I/O = 2F&lt;DID&gt;&lt;ctrl&gt;.</p>
+  <div class="row">
+    <button class="cmd" data-kind="uds" data-h="620" data-seq="1003">Extended session (1003)</button>
+  </div>
+  <div class="row">
+    <input id="uh" placeholder="header (e.g. 620)" value="620" autocapitalize="characters" autocomplete="off">
+    <input id="ub" placeholder="bytes (e.g. 220146)" autocapitalize="characters" autocomplete="off">
+  </div>
+  <button id="usend" class="cmd">Send UDS</button>
 </section>
 
 <pre id="log">ready.
@@ -187,10 +220,14 @@ class Link {
     await this.cmd("", 400); await this.cmd("ATR1"); await this.cmd("ATCAF1");
     log("SENT " + id + " # " + data + "  x" + times);
   }
-  async sendUDS(header, seq) {                          // ISO-TP UDS; ELM adds the PCI length byte. "~N" = wait N ms
+  async sendUDS(header, seq) {                          // ISO-TP UDS; ELM adds the PCI byte. "~N" waits N ms. Logs replies.
     await this.cmd("ATCAF1"); await this.cmd("ATSH " + header);
-    for (const s of seq) { if (s[0] === "~") { await wait(+s.slice(1)); continue; } await this.cmd(s, 1200); await wait(60); }
-    log("UDS " + header + " : " + seq.filter(x => x[0] !== "~").join(" "));
+    for (const s of seq) {
+      if (s[0] === "~") { await wait(+s.slice(1)); continue; }
+      this.raw = []; await this.cmd(s, 1600);
+      const resp = this.raw.join(" ").replace(/\s+/g, " ").trim(); this.raw = null;
+      log("UDS " + header + " " + s + " -> " + (resp || "(no reply)"));
+    }
   }
   async status(ms, onFrame) {                           // listen-only: decode the status broadcasts
     await this.cmd("ATCAF1"); await this.cmd("STFCP");
@@ -235,6 +272,12 @@ document.getElementById("csend").onclick = () => {
   const data = document.getElementById("cdata").value.trim().toUpperCase().replace(/[^0-9A-F]/g, "");
   if (!/^[0-9A-F]{3}$/.test(id) || data.length < 2) { log("bad ID or data"); return; }
   guard("Custom send", () => link.send(id, data, document.getElementById("burst").checked ? 15 : 1));
+};
+document.getElementById("usend").onclick = () => {
+  const h = document.getElementById("uh").value.trim().toUpperCase().replace(/[^0-9A-F]/g, "");
+  const b = document.getElementById("ub").value.trim().toUpperCase().replace(/[^0-9A-F]/g, "");
+  if (h.length < 3 || b.length < 2) { log("bad UDS header or bytes"); return; }
+  guard("UDS send", () => link.sendUDS(h, [b]));
 };
 </script>
 </body>
