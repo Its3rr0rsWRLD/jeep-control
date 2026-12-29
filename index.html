@@ -41,6 +41,9 @@
   .dash div { background: #15181e; border: 1px solid #262b34; border-radius: 10px; padding: 10px 12px; }
   .dash span { display: block; color: #8b93a1; font-size: 12px; }
   .dash b { font-size: 18px; color: #6ee7a0; }
+  .finder { background: #0a0c10; color: #e8ebf0; font: 13px/1.45 ui-monospace, Menlo, monospace; padding: 12px;
+    border-radius: 12px; border: 1px solid #262b34; white-space: pre-wrap; word-break: break-all; max-height: 50vh; overflow: auto; }
+  input[type=number] { flex: 1; font: inherit; padding: 14px; border-radius: 12px; border: 1px solid #333a46; background: #15181e; color: #e8ebf0; min-width: 0; }
 </style>
 </head>
 <body>
@@ -66,6 +69,18 @@
   <p class="hint">Tap Listen, then lock/unlock with your key fob. Watch for a line starting <b>1C0</b> &mdash; that's the real command for your Jeep.</p>
   <button id="listen" class="ghost">Listen for 1C0 (8s)</button>
   <button id="listenAll" class="ghost">Listen to everything (6s)</button>
+
+  <h2>Action finder <span class="tag">read-only</span></h2>
+  <p class="hint">1) Set a time and tap Record. 2) While it records, do ONE action a counted number of times (e.g. lights on/off 12&times;). 3) Enter that count and tap Find. It lists the IDs/bytes that changed exactly that many times (or twice that, for on+off).</p>
+  <div class="row">
+    <input id="fsec" type="number" inputmode="numeric" value="20" min="3" max="120" placeholder="seconds">
+    <button id="frec" class="ghost">Record</button>
+  </div>
+  <div class="row">
+    <input id="fcount" type="number" inputmode="numeric" placeholder="times you did it" min="1">
+    <button id="ffind" class="ghost">Find</button>
+  </div>
+  <pre id="finder" class="finder">no recording yet.</pre>
 
   <h2>2 &middot; Send a command <span class="warn">&#9888; real</span></h2>
   <p class="hint">Documented fob/app frames on ID 1C0. These actually command the Jeep.</p>
@@ -257,6 +272,18 @@ class Link {
     await this.cmd("", 400); await this.cmd("ATR1"); await this.cmd("ATCAF1");
     log("PULSE " + header + " horn " + gapMs + " ms");
   }
+  async recordAll(ms, onFrame, onTick) {                // listen-only: monitor everything, restarting if the reader's buffer fills
+    await this.cmd("ATCAF1"); await this.cmd("STFCP");
+    const end = performance.now() + ms;
+    this.onLine = l => { const t = l.replace(/\s/g, "").toUpperCase(); if (/^[0-9A-F]{4,}$/.test(t)) onFrame(t.slice(0, 3), t.slice(3)); else if (/BUFFER|STOPPED/.test(t)) this.stopped = true; };
+    while (performance.now() < end) {
+      this.stopped = false; this.done = null; await this.write("ATMA\r");
+      const chunk = Math.min(end, performance.now() + 4000);
+      while (performance.now() < chunk && !this.stopped) { await wait(100); onTick?.(end - performance.now()); }
+      if (!await this.cmd("", 800)) await this.cmd("", 900);
+    }
+    this.onLine = null;
+  }
   async status(ms, onFrame) {                           // listen-only: decode the status broadcasts
     await this.cmd("ATCAF1"); await this.cmd("STFCP");
     for (const id of ["1F9", "1C8", "141", "296", "08B", "060", "07C"]) await this.cmd("STFAP " + id + ",7FF");
@@ -290,6 +317,51 @@ for (const b of document.querySelectorAll("button.cmd[data-id], button.cmd[data-
     return link.send(b.dataset.id, b.dataset.data, times);
   });
 const setD = (id, v) => { document.getElementById(id).textContent = v; };
+
+// ---- Action finder: track how often each ID / byte changes value, then match a counted action
+let rec = null;
+const fout = document.getElementById("finder");
+document.getElementById("frec").onclick = () => {
+  const sec = Math.max(3, Math.min(120, +document.getElementById("fsec").value || 20));
+  rec = { ids: {}, frames: 0, sec };
+  fout.textContent = "recording " + sec + " s — do your action now…";
+  guard("Recording", () => link.recordAll(sec * 1000, (id, d) => {
+    rec.frames++;
+    const r = rec.ids[id] || (rec.ids[id] = { n: 0, last: null, ch: 0, b: [], bv: [], vals: {} });
+    r.n++;
+    if (r.last !== null && d !== r.last) {
+      r.ch++; r.vals[d] = (r.vals[d] || 0) + 1;
+      for (let i = 0; i * 2 < Math.max(d.length, r.last.length); i++) {
+        const a = r.last.substr(i * 2, 2), c = d.substr(i * 2, 2);
+        if (a !== c) { r.b[i] = (r.b[i] || 0) + 1; (r.bv[i] || (r.bv[i] = new Set())).add(a).add(c); }
+      }
+    }
+    r.last = d;
+  }, left => setStatus("Recording… " + Math.ceil(left / 1000) + " s", "busy"))
+    .then(() => { fout.textContent = "recorded " + rec.frames + " frames from " + Object.keys(rec.ids).length + " IDs. Enter the count and tap Find."; }));
+};
+document.getElementById("ffind").onclick = () => {
+  if (!rec) { fout.textContent = "record first."; return; }
+  const k = +document.getElementById("fcount").value;
+  if (!(k > 0)) { fout.textContent = "enter how many times you did the action."; return; }
+  const hits = [];
+  for (const [id, r] of Object.entries(rec.ids)) {
+    r.b.forEach((c, i) => {
+      if (!c) return;
+      const distinct = r.bv[i] ? r.bv[i].size : 0;
+      if (distinct > 6) return;                                     // counters / analog values, not a switch
+      const dk = Math.min(Math.abs(c - k), Math.abs(c - 2 * k));
+      if (dk <= 1) hits.push({ id, byte: i, c, dk, vals: [...r.bv[i]].sort().join(" ↔ "), n: r.n });
+    });
+    if (r.n <= 2 * k + 1 && Math.min(Math.abs(r.n - k), Math.abs(r.n - 2 * k)) <= 1)   // event frames sent once per action
+      hits.push({ id, byte: -1, c: r.n, dk: Math.min(Math.abs(r.n - k), Math.abs(r.n - 2 * k)), vals: "frame seen " + r.n + "×, last " + r.last, n: r.n });
+  }
+  hits.sort((a, b) => a.dk - b.dk || a.id.localeCompare(b.id));
+  if (!hits.length) { fout.textContent = "nothing changed " + k + "× or " + 2 * k + "×. Try again with a longer recording, or a count that includes on AND off."; return; }
+  fout.textContent = "matches for " + k + "× (or " + 2 * k + "×):\n\n" + hits.map(h =>
+    (h.dk === 0 ? "★ " : "  ") + h.id + (h.byte >= 0 ? " byte " + h.byte : " (event)") + "  — " + h.c + " changes" +
+    (h.c === 2 * k ? " (2×" + k + ")" : "") + "\n     " + h.vals).join("\n");
+};
 document.getElementById("statusBtn").onclick = () => guard("Status", () => link.status(3000, (id, d) => {
   if (id === "1F9" && d.length >= 10) setD("d-batt", parseInt(d.substr(8, 2), 16) + "% raw (" + d + ")");
   else if (id === "1C8") setD("d-lock", ({ "00": "Unlocked", "01": "Locked", "02": "Engine on" })[d.substr(0, 2)] || ("raw " + d.substr(0, 2)));
