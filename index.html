@@ -37,6 +37,10 @@
     padding: 12px; border-radius: 12px; margin-top: 18px; white-space: pre-wrap; word-break: break-all;
     max-height: 42vh; overflow: auto; }
   section[hidden] { display: none; }
+  .dash { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+  .dash div { background: #15181e; border: 1px solid #262b34; border-radius: 10px; padding: 10px 12px; }
+  .dash span { display: block; color: #8b93a1; font-size: 12px; }
+  .dash b { font-size: 18px; color: #6ee7a0; }
 </style>
 </head>
 <body>
@@ -47,6 +51,17 @@
 <button id="connect" class="big">Connect reader</button>
 
 <section id="panel" hidden>
+  <h2>Live status <span class="tag">read-only</span></h2>
+  <button id="statusBtn" class="ghost">Read status (12s)</button>
+  <div class="dash">
+    <div><span>Battery</span><b id="d-batt">&mdash;</b></div>
+    <div><span>Lock</span><b id="d-lock">&mdash;</b></div>
+    <div><span>Drive mode</span><b id="d-drive">&mdash;</b></div>
+    <div><span>Tire PSI</span><b id="d-psi">&mdash;</b></div>
+    <div><span>Speed</span><b id="d-speed">&mdash;</b></div>
+  </div>
+  <p class="hint">Decoded from community maps &mdash; sit in the Jeep and compare to your dash to confirm each one.</p>
+
   <h2>1 &middot; Listen <span class="tag">read-only</span></h2>
   <p class="hint">Tap Listen, then lock/unlock with your key fob. Watch for a line starting <b>1C0</b> &mdash; that's the real command for your Jeep.</p>
   <button id="listen" class="ghost">Listen for 1C0 (8s)</button>
@@ -64,6 +79,30 @@
   </div>
   <p class="hint">Silent lock sends once (a repeat is what makes the horn chirp &mdash; the car confirming an already-locked door).</p>
   <label class="chk"><input type="checkbox" id="burst" checked> Burst non-lock commands (repeat ~15&times;) &mdash; more reliable</label>
+
+  <h2>Horn &amp; lights <span class="warn">&#9888; experimental</span></h2>
+  <p class="hint">Byte guesses from community maps &mdash; some may do nothing or something unexpected. Watch the Jeep.</p>
+  <div class="row">
+    <button class="cmd" data-kind="uds" data-h="620" data-seq="1003|2FD0AD0301|~350|2FD0AD0300">Horn chirp</button>
+    <button class="cmd" data-id="291" data-data="0000000001000000">Running lights</button>
+  </div>
+  <div class="row">
+    <button class="cmd" data-id="291" data-data="0000000000020000">Low beam</button>
+    <button class="cmd" data-id="291" data-data="0000000000040000">High beam</button>
+  </div>
+  <div class="row">
+    <button class="cmd" data-id="291" data-data="0000000000000001">Cabin light</button>
+    <button class="cmd" data-id="291" data-data="0000000000000000">Lights off</button>
+  </div>
+  <div class="row">
+    <button class="cmd" data-id="318" data-data="0100000000000000">Turn left</button>
+    <button class="cmd" data-id="318" data-data="0200000000000000">Turn right</button>
+  </div>
+  <div class="row">
+    <button class="cmd" data-id="314" data-data="5A0304">AUX on</button>
+    <button class="cmd" data-id="314" data-data="5A0302">AUX alt</button>
+    <button class="cmd" data-id="314" data-data="000000">AUX off</button>
+  </div>
 
   <h2>3 &middot; Custom frame</h2>
   <p class="hint">For testing whatever toggles we find. ID + data, both hex.</p>
@@ -148,6 +187,19 @@ class Link {
     await this.cmd("", 400); await this.cmd("ATR1"); await this.cmd("ATCAF1");
     log("SENT " + id + " # " + data + "  x" + times);
   }
+  async sendUDS(header, seq) {                          // ISO-TP UDS; ELM adds the PCI length byte. "~N" = wait N ms
+    await this.cmd("ATCAF1"); await this.cmd("ATSH " + header);
+    for (const s of seq) { if (s[0] === "~") { await wait(+s.slice(1)); continue; } await this.cmd(s, 1200); await wait(60); }
+    log("UDS " + header + " : " + seq.filter(x => x[0] !== "~").join(" "));
+  }
+  async status(ms, onFrame) {                           // listen-only: decode the status broadcasts
+    await this.cmd("ATCAF1"); await this.cmd("STFCP");
+    for (const id of ["1F9", "1C8", "141", "296", "08B", "060", "07C"]) await this.cmd("STFAP " + id + ",7FF");
+    this.onLine = l => { const t = l.replace(/\s/g, "").toUpperCase(), id = t.slice(0, 3), d = t.slice(3); if (/^[0-9A-F]{2,}$/.test(d)) onFrame(id, d); };
+    this.done = null; await this.write("STM\r"); await wait(ms);
+    this.onLine = null; if (!await this.cmd("", 800)) await this.cmd("", 900);
+    log("— status read " + (ms / 1000) + "s —");
+  }
 }
 
 const link = new Link();
@@ -165,9 +217,19 @@ document.getElementById("connect").onclick = () => guard("Connect", async () => 
 });
 document.getElementById("listen").onclick = () => guard("Listen 1C0", () => link.listen("1C0", 8000));
 document.getElementById("listenAll").onclick = () => guard("Listen all", () => link.listen(null, 6000));
-for (const b of document.querySelectorAll("button.cmd[data-id]"))
-  b.onclick = () => guard(b.textContent.trim(), () =>
-    link.send(b.dataset.id, b.dataset.data, b.dataset.once ? 1 : (document.getElementById("burst").checked ? 15 : 1)));
+for (const b of document.querySelectorAll("button.cmd[data-id], button.cmd[data-kind]"))
+  b.onclick = () => guard(b.textContent.trim(), () => {
+    if (b.dataset.kind === "uds") return link.sendUDS(b.dataset.h, b.dataset.seq.split("|"));
+    return link.send(b.dataset.id, b.dataset.data, b.dataset.once ? 1 : (document.getElementById("burst").checked ? 15 : 1));
+  });
+const setD = (id, v) => { document.getElementById(id).textContent = v; };
+document.getElementById("statusBtn").onclick = () => guard("Status", () => link.status(12000, (id, d) => {
+  if (id === "1F9" && d.length >= 10) setD("d-batt", parseInt(d.substr(8, 2), 16) + "%");
+  else if (id === "1C8") setD("d-lock", ({ "00": "Unlocked", "01": "Locked", "02": "Engine on" })[d.substr(0, 2)] || ("raw " + d.substr(0, 2)));
+  else if (id === "141" && d.length >= 6) setD("d-drive", ({ "08": "Electric", "00": "Hybrid", "40": "eSave" })[d.substr(4, 2)] || ("raw " + d.substr(4, 2)));
+  else if (id === "296" && d.length >= 8) setD("d-psi", [0, 1, 2, 3].map(i => parseInt(d.substr(i * 2, 2), 16)).join(" / "));
+  else if (id === "08B" && d.length >= 4) setD("d-speed", (parseInt(d.substr(0, 4), 16) / 20).toFixed(0) + " mph");
+}));
 document.getElementById("csend").onclick = () => {
   const id = document.getElementById("cid").value.trim().toUpperCase();
   const data = document.getElementById("cdata").value.trim().toUpperCase().replace(/[^0-9A-F]/g, "");
