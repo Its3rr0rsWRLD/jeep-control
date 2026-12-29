@@ -96,9 +96,9 @@
   <label class="chk"><input type="checkbox" id="burst" checked> Burst non-lock commands (repeat ~15&times;) &mdash; more reliable</label>
 
   <h2>Horn &amp; signals</h2>
-  <p class="hint">Horn on/off sent back-to-back with no waiting. Chirp is as short as the link allows; if it still sounds long, try Chirp 0.</p>
+  <p class="hint">Horn on/off sent back-to-back. Chirp short packs both into one Bluetooth write &mdash; the shortest this link can do.</p>
   <div class="row">
-    <button class="cmd" data-kind="pulse" data-h="620" data-gap="0">Chirp 0</button>
+    <button class="cmd" data-kind="pulse" data-h="620" data-gap="-1">Chirp short</button>
     <button class="cmd" data-kind="pulse" data-h="620" data-gap="15">Chirp</button>
     <button class="cmd" data-kind="pulse" data-h="620" data-gap="60">Blip</button>
   </div>
@@ -265,9 +265,12 @@ class Link {
   async pulse(header, gapMs) {                          // horn on/off as raw frames, no waiting for replies = shortest possible pulse
     await this.cmd("STFCP"); await this.cmd("ATCAF0"); await this.cmd("ATR0"); await this.cmd("ATSH " + header);
     await this.write("0210030000000000\r"); await wait(60);          // extended session
-    await this.write("052FD0AD03010000\r");                          // horn ON
-    if (gapMs > 0) await wait(gapMs);
-    await this.write("052FD0AD03000000\r");                          // horn OFF
+    if (gapMs < 0) await this.write("052FD0AD03010000\r052FD0AD03000000\r");   // ON+OFF in one BLE write: no radio gap
+    else {
+      await this.write("052FD0AD03010000\r");                        // horn ON
+      if (gapMs > 0) await wait(gapMs);
+      await this.write("052FD0AD03000000\r");                        // horn OFF
+    }
     await wait(80); await this.write("052FD0AD03000000\r");          // OFF again in case the first was dropped
     await this.cmd("", 400); await this.cmd("ATR1"); await this.cmd("ATCAF1");
     log("PULSE " + header + " horn " + gapMs + " ms");
