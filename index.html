@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<!-- build: 20261229093750 -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
 <title>Jeep Control (test)</title>
@@ -126,7 +127,6 @@
     <button class="cmd unlock" data-id="1C0" data-data="230000900000">Unlock (alt)</button>
   </div>
   <p class="hint">Silent = one press. Chirp = 3 presses, which makes the car honk to confirm an already-locked door.</p>
-  <label class="chk"><input type="checkbox" id="burst" checked> Burst non-lock commands (repeat ~15&times;) &mdash; more reliable</label>
 
   <h2>Horn &amp; signals</h2>
   <p class="hint">Horn on/off sent back-to-back. Chirp short packs both into one Bluetooth write &mdash; the shortest this link can do.</p>
@@ -143,37 +143,48 @@
     <button class="cmd" data-id="318" data-data="0100000000000000" data-once="1">Turn left</button>
     <button class="cmd" data-id="318" data-data="0200000000000000" data-once="1">Turn right</button>
   </div>
-  <p class="hint">291 was confirmed to power-cycle the cluster/infotainment (not lights) &mdash; removed. The real headlight/dimmer command frame is still unknown; use the Action finder on the physical dial to hunt it. AUX did nothing on your truck &mdash; removed.</p>
+  <p class="hint">291 exterior-light frames run the cluster self-test, not lights &mdash; removed; the 291 <b>dash-brightness</b> dimmer is kept below. The real headlight on/off command frame is still unknown; use the Action finder on the physical dial to hunt it. AUX did nothing on your truck &mdash; removed.</p>
 
   <h2>Lights &amp; body (experimental) <span class="warn">&#9888; unverified</span></h2>
-  <p class="hint"><b>Unverified community stalk/body frames &mdash; may do nothing, or something unexpected, on a 4xe. Test parked.</b> (The old <b>291</b> "lights" frames were removed &mdash; confirmed on the vehicle to power-cycle the instrument cluster + infotainment, <i>not</i> control lights.)</p>
+  <p class="hint"><b>Frames tested on the vehicle &mdash; test parked.</b> The 318 stalk commands (wipers/washers/headlight flash) work. 291 <b>dash brightness</b> works. The 291 exterior/"combined" light frames were <b>removed</b> &mdash; they trigger the instrument-cluster self-test (gauge sweep + bulb check), not real lighting.</p>
 
-  <h2 style="margin-top:14px">Wipers, washer &amp; high-beam flash (318 &mdash; stalk; turn signals already work here)</h2>
-  <p class="hint">Burst-aware like the turn signals &mdash; leave Burst on if a single tap doesn't register.</p>
+  <h2 style="margin-top:14px">Wipers, washers &amp; headlight flash (318 &mdash; stalk)</h2>
+  <p class="hint">One tap = a single pulse. <b>Hold</b> repeats the frame for ~3&nbsp;s so a continuous mode can be seen. Rear wiper 1 vs 2 = the stalk's two rear modes (intermittent ~10&nbsp;s vs continuous) &mdash; not yet known which is which.</p>
   <div class="row">
-    <button class="cmd" data-id="318" data-data="0800000000000000">High-beam flash</button>
-    <button class="cmd" data-id="318" data-data="0400000000000000">High-beam toggle</button>
+    <button class="cmd" data-id="318" data-data="0800000000000000">Headlight flash</button>
   </div>
   <div class="row">
-    <button class="cmd" data-id="318" data-data="1000000000000000">Front wiper (wipe)</button>
-    <button class="cmd" data-id="318" data-data="2000000000000000">Front washer spray</button>
+    <button class="cmd" data-id="318" data-data="1000000000000000">Front wiper</button>
+    <button class="cmd" data-id="318" data-data="1000000000000000" data-rep="60">Front wiper (hold)</button>
   </div>
   <div class="row">
-    <button class="cmd" data-id="318" data-data="0001000000000000">Rear wiper slow</button>
-    <button class="cmd" data-id="318" data-data="0003000000000000">Rear wiper fast</button>
+    <button class="cmd" data-id="318" data-data="2000000000000000">Front washer</button>
+    <button class="cmd" data-id="318" data-data="2000000000000000" data-rep="60">Front washer (hold)</button>
   </div>
   <div class="row">
-    <button class="cmd" data-id="318" data-data="0002000000000000">Rear washer spray</button>
+    <button class="cmd" data-id="318" data-data="0001000000000000">Rear wiper 1</button>
+    <button class="cmd" data-id="318" data-data="0001000000000000" data-rep="60">Rear wiper 1 (hold)</button>
+  </div>
+  <div class="row">
+    <button class="cmd" data-id="318" data-data="0003000000000000">Rear wiper 2</button>
+    <button class="cmd" data-id="318" data-data="0003000000000000" data-rep="60">Rear wiper 2 (hold)</button>
+  </div>
+  <div class="row">
+    <button class="cmd" data-id="318" data-data="0002000000000000">Rear washer</button>
+    <button class="cmd" data-id="318" data-data="0002000000000000" data-rep="60">Rear washer (hold)</button>
+  </div>
+
+  <h2 style="margin-top:14px">Dash brightness (291)</h2>
+  <p class="hint">Dash dim low turns the center screen off; Dash dim high brings it back.</p>
+  <div class="row">
+    <button class="cmd" data-id="291" data-data="0000000000002200">Dash dim: low (screen off)</button>
+    <button class="cmd" data-id="291" data-data="000000000000C800">Dash dim: high</button>
   </div>
 
   <h2 style="margin-top:14px">Display &amp; audio (CAN-IHS &mdash; may need the other bus)</h2>
-  <p class="hint">These live on CAN-IHS, not the 500k CAN-C bus this reader is on, so they may simply do nothing here.</p>
+  <p class="hint">On CAN-IHS, not the 500k CAN-C bus this reader is on, so it may do nothing here.</p>
   <div class="row">
-    <button class="cmd" data-id="328" data-data="0000000000000000" data-once="1">EVIC clear</button>
-    <button class="cmd" data-id="2D3" data-data="0700010000000000" data-once="1">Radio mute toggle</button>
-  </div>
-  <div class="row">
-    <button class="cmd" data-id="2D3" data-data="0700200000000000" data-once="1">uConnect screen on/off</button>
+    <button class="cmd" data-id="328" data-data="0000000000000000" data-once="1">EVIC clear (unverified)</button>
   </div>
 
   <p class="hint"><b>If a guess is wrong,</b> use the <b>Action finder</b> above: record while you flip that switch a counted number of times, then tap Find to capture the real ID and byte for your truck.</p>
@@ -396,7 +407,7 @@ for (const b of document.querySelectorAll("button.cmd[data-id], button.cmd[data-
   b.onclick = () => guard(b.textContent.trim(), () => {
     if (b.dataset.kind === "uds") return link.sendUDS(b.dataset.h, b.dataset.seq.split("|"));
     if (b.dataset.kind === "pulse") return link.pulse(b.dataset.h, +b.dataset.gap);
-    const times = b.dataset.once ? 1 : (b.dataset.rep ? +b.dataset.rep : (document.getElementById("burst").checked ? 15 : 1));
+    const times = b.dataset.once ? 1 : (b.dataset.rep ? +b.dataset.rep : 1);
     return link.send(b.dataset.id, b.dataset.data, times);
   });
 const setD = (id, v) => { document.getElementById(id).textContent = v; };
@@ -564,7 +575,7 @@ document.getElementById("csend").onclick = () => {
   const id = document.getElementById("cid").value.trim().toUpperCase();
   const data = document.getElementById("cdata").value.trim().toUpperCase().replace(/[^0-9A-F]/g, "");
   if (!/^[0-9A-F]{3}$/.test(id) || data.length < 2) { log("bad ID or data"); return; }
-  guard("Custom send", () => link.send(id, data, document.getElementById("burst").checked ? 15 : 1));
+  guard("Custom send", () => link.send(id, data, 1));
 };
 document.getElementById("usend").onclick = () => {
   const h = document.getElementById("uh").value.trim().toUpperCase().replace(/[^0-9A-F]/g, "");

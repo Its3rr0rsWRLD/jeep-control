@@ -36,20 +36,22 @@ Status key: ✅ works · ⚠️ works with conditions/side effects · ❌ no eff
 
 ## Lights & body (candidates to test)
 
-Unverified community bytes added to the panel for testing. Sources: **SS** = "2018+ JL Wrangler CAN-C and CAN-IHS Message ID" spreadsheet; **PDF** = jlwranglerforums "JEEP HACKING CAN-C/CAN-IHS/UDS" thread 82139, CAN bus reference v2; **repo** = github.com/rstellhorn/jeep-jl-powernet-scripts. 291/318 are CAN-C (same 500k bus as the reader); 328/2D3 are CAN-IHS and may not respond on this reader.
+Unverified community bytes added to the panel for testing. Sources: **SS** = "2018+ JL Wrangler CAN-C and CAN-IHS Message ID" spreadsheet; **PDF** = jlwranglerforums "JEEP HACKING CAN-C/CAN-IHS/UDS" thread 82139, CAN bus reference v2; **repo** = github.com/rstellhorn/jeep-jl-powernet-scripts. 291/318 are CAN-C (same 500k bus as the reader); 328/2D3 are CAN-IHS and may not respond on this reader. The global **Burst** checkbox was removed (it caused the multi-fire the user saw); commands now send once, and the wiper/washer 318 buttons have a **Hold** (~3 s repeat, `data-rep=60`) companion so continuous modes can be observed.
 
 | Candidate | Frame | Claimed function | Source | Status |
 |---|---|---|---|---|
-| ~~291 light candidates~~ (removed) | `291 …` | ❌ 291 = cluster startup self-test / gauge-sweep, not lighting (see Lights table above). All 291 buttons removed. | SS, PDF | ✖️ |
-| High-beam flash (momentary) | `318 0800000000000000` | byte0 &0x8 = momentary high beams | SS, PDF | ⏳ |
-| High-beam toggle | `318 0400000000000000` | byte0 &0x4 = high beams toggled on | SS, PDF | ⏳ |
-| Front wiper (wipe) | `318 1000000000000000` | right stalk = momentary front wipe | SS, PDF | ⏳ |
-| Front washer spray | `318 2000000000000000` | right stalk = momentary front mist spray | SS | ⏳ |
-| Rear wiper slow / fast | `318 0001000000000000` / `0003…` | rear wiper 1=slow, 3=fast | SS | ⏳ |
-| Rear washer spray | `318 0002000000000000` | rear = momentary rear mist spray | SS | ⏳ |
-| EVIC clear | `328 0000000000000000` | clear EVIC music-info display (CAN-IHS) | repo, SS | ⏳ |
-| Radio mute toggle | `2D3 0700010000000000` | byte2 = uConnect mute on/off (CAN-IHS) | repo, SS | ⏳ |
-| uConnect screen on/off | `2D3 0700200000000000` | byte2 = uConnect screen on/off (CAN-IHS) | SS | ⏳ |
+| Headlight flash | `318 0800000000000000` ×1 | ✅ Fast flash on the cluster; works even with the headlight dial off (like flash-to-pass). Single-tap only. | SS, PDF | ✅ |
+| Front wiper | `318 1000000000000000` ×1 (+hold) | ✅ One wipe per tap; Hold runs it continuously. | SS, PDF | ✅ |
+| Front washer | `318 2000000000000000` ×1 (+hold) | ✅ Sprays 2–3× on its own per tap. | SS | ✅ |
+| Rear wiper 1 | `318 0001000000000000` ×1 (+hold) | ✅ One wipe per tap. Rear stalk has two modes (intermittent ~10 s / continuous); a single pulse can't tell 1 vs 2 apart — use Hold. | SS | ✅ |
+| Rear wiper 2 | `318 0003000000000000` ×1 (+hold) | ✅ Second rear mode — **kept, NOT a duplicate** of 0001; need Hold to see which is intermittent vs continuous. | SS | ✅ |
+| Rear washer | `318 0002000000000000` ×1 (+hold) | ✅ Works. | SS | ✅ |
+| Headlight "toggle" | `318 0400000000000000` | ⚠️ Only flashes, not a real toggle — redundant with Headlight flash. Removed. | SS, PDF | ✖️ |
+| Dash brightness | `291` byte6 `0x22` / `0xC8` | ✅ Real instrument/ambient brightness. `0x22` dims below the physical minimum so the center screen blanks; `0xC8` restores it. Kept as "Dash dim: low/high". | SS, PDF | ✅ |
+| 291 cabin/dome | `291 0000000000010000` | ❌ Not cabin lighting — only blips indicator lamps (handbrake / low-washer-fluid / headlight indicator) for a split second. Removed. | SS, PDF | ✖️ |
+| 291 exterior / combined | `291 000000F000000000` etc. | 🐞 Runs the cluster startup self-test (gauge/needle sweep + bulb check) and resets on-screen gauges — not lighting. Removed (still fireable from the Custom frame box as a novelty). | SS, PDF | ✖️ |
+| EVIC clear | `328 0000000000000000` ×1 | ⏳ Effect unknown — kept, labeled "unverified". | repo, SS | ⏳ |
+| Radio mute / uConnect screen | `2D3 0700010000000000` / `0700200000000000` | ❌ No effect — CAN-IHS, not the CAN-C bus this reader is on. Removed. | repo, SS | ✖️ |
 
 Excluded as out of scope / unsafe: `291`/`2FA` full light-lock-door frames where other bytes are unknown (could hit locks/doors); `overheadflash` UDS `2F D1BE` (repo comments conflict: "overhead courtesy light" vs "third brake light" — brake-signal-adjacent, left out); HVAC vent/fan (`2D3` vent, `273`, `783`) and `314` persistent settings (flash-with-lock, headlight-off delay) — not in the lights/body scope. Nothing touching brakes/airbags/steering/throttle/powertrain/gateway was added.
 
