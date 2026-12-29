@@ -52,7 +52,7 @@
 
 <section id="panel" hidden>
   <h2>Live status <span class="tag">read-only</span></h2>
-  <button id="statusBtn" class="ghost">Read status (12s)</button>
+  <button id="statusBtn" class="ghost">Read status (3s)</button>
   <div class="dash">
     <div><span>Battery</span><b id="d-batt">&mdash;</b></div>
     <div><span>Lock</span><b id="d-lock">&mdash;</b></div>
@@ -290,7 +290,7 @@ for (const b of document.querySelectorAll("button.cmd[data-id], button.cmd[data-
     return link.send(b.dataset.id, b.dataset.data, times);
   });
 const setD = (id, v) => { document.getElementById(id).textContent = v; };
-document.getElementById("statusBtn").onclick = () => guard("Status", () => link.status(12000, (id, d) => {
+document.getElementById("statusBtn").onclick = () => guard("Status", () => link.status(3000, (id, d) => {
   if (id === "1F9" && d.length >= 10) setD("d-batt", parseInt(d.substr(8, 2), 16) + "% raw (" + d + ")");
   else if (id === "1C8") setD("d-lock", ({ "00": "Unlocked", "01": "Locked", "02": "Engine on" })[d.substr(0, 2)] || ("raw " + d.substr(0, 2)));
   else if (id === "141" && d.length >= 6) setD("d-drive", "0x" + d.substr(4, 2) + " (" + d + ")");
