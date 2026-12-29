@@ -67,6 +67,7 @@
     <div><span>Tire PSI</span><b id="d-psi">&mdash;</b></div>
     <div><span>Speed</span><b id="d-speed">&mdash;</b></div>
     <div><span>Lights</span><b id="d-lights">&mdash;</b></div>
+    <div><span>Engine</span><b id="d-engine">&mdash;</b></div>
   </div>
   <p class="hint">Decoded from community maps &mdash; sit in the Jeep and compare to your dash to confirm each one.</p>
 
@@ -401,7 +402,7 @@ class Link {
   }
   async status(ms, onFrame) {                           // listen-only: decode the status broadcasts
     await this.cmd("ATCAF1"); await this.cmd("STFCP");
-    for (const id of ["1F9", "1C8", "141", "296", "08B", "060", "07C", "15B", "128"]) await this.cmd("STFAP " + id + ",7FF");
+    for (const id of ["1F9", "1C8", "141", "296", "08B", "060", "07C", "15B", "128", "0A7"]) await this.cmd("STFAP " + id + ",7FF");
     this.onLine = l => { const t = l.replace(/\s/g, "").toUpperCase(), id = t.slice(0, 3), d = t.slice(3); if (/^[0-9A-F]{2,}$/.test(d)) onFrame(id, d); };
     this.done = null; await this.write("STM\r"); await wait(ms);
     this.onLine = null; if (!await this.cmd("", 800)) await this.cmd("", 900);
@@ -585,6 +586,7 @@ document.getElementById("statusBtn").onclick = () => guard("Status", async () =>
     else if (id === "296" && d.length >= 14) setD("d-psi", [3, 4, 5, 6].map(i => parseInt(d.substr(i * 2, 2), 16)).join(" / ") + "  FL/FR/RL/RR");
     else if (id === "08B" && d.length >= 4) setD("d-speed", (parseInt(d.substr(0, 4), 16) / 20).toFixed(0) + " mph");
     else if (id === "128" && d.length >= 12) { const v = parseInt(d.substr(10, 2), 16); setD("d-lights", v === 0xF9 ? "On" : v === 0xF8 ? "Off" : "raw " + d.substr(10, 2)); }
+    else if (id === "0A7" && d.length >= 6) { const v = parseInt(d.substr(4, 2), 16); setD("d-engine", v === 0x01 ? "Running" : v === 0x00 ? "Off" : "raw " + d.substr(4, 2)); }
   });
   // 141 bit 0x08 = electric drive active. Engine on vs off is NOT known yet: 15B stayed still with the engine running in eSave.
   const eng = e0 === null ? null : e0 !== e1;
