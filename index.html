@@ -44,6 +44,10 @@
   .finder { background: #0a0c10; color: #e8ebf0; font: 13px/1.45 ui-monospace, Menlo, monospace; padding: 12px;
     border-radius: 12px; border: 1px solid #262b34; white-space: pre-wrap; word-break: break-all; max-height: 50vh; overflow: auto; }
   input[type=number] { flex: 1; font: inherit; padding: 14px; border-radius: 12px; border: 1px solid #333a46; background: #15181e; color: #e8ebf0; min-width: 0; }
+  .fbox { margin: 10px 0 14px; }
+  .flabel { display: block; color: #aeb6c2; font-size: 15px; margin: 0 0 6px; }
+  input.fnum { display: block; width: 100%; box-sizing: border-box; height: 56px; font-size: 24px; font-weight: 600;
+    text-align: center; padding: 8px 12px; border-radius: 12px; border: 1px solid #39506f; background: #15181e; color: #fff; }
 </style>
 </head>
 <body>
@@ -72,12 +76,14 @@
 
   <h2>Action finder <span class="tag">read-only</span></h2>
   <p class="hint">1) Set a time and tap Record. 2) While it records, do ONE action a counted number of times (e.g. lights on/off 12&times;). 3) Enter that count and tap Find. It lists the IDs/bytes that changed exactly that many times (or twice that, for on+off).</p>
-  <div class="row">
-    <input id="fsec" type="number" inputmode="numeric" value="20" min="3" max="120" placeholder="seconds">
+  <div class="fbox">
+    <label class="flabel" for="fsec">Seconds to record</label>
+    <input id="fsec" class="fnum" type="number" inputmode="numeric" value="20" min="3" max="120" placeholder="Seconds to record">
     <button id="frec" class="ghost">Record</button>
   </div>
-  <div class="row">
-    <input id="fcount" type="number" inputmode="numeric" placeholder="times you did it" min="1">
+  <div class="fbox">
+    <label class="flabel" for="fcount">How many times you did it</label>
+    <input id="fcount" class="fnum" type="number" inputmode="numeric" placeholder="How many times you did it" min="1">
     <button id="ffind" class="ghost">Find</button>
   </div>
   <pre id="finder" class="finder">no recording yet.</pre>
