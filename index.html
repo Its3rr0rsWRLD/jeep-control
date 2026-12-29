@@ -252,15 +252,27 @@ class Link {
     await this.cmd("STFCP"); await this.cmd("STFAP " + rx + ",7FF");   // pass ONLY the module's reply ID
     await this.cmd("ATCAF1"); await this.cmd("ATSH " + header);
     // multi-frame replies: send the "go ahead" (flow control 30 00 00) to the module's own ID, not the default
-    await this.cmd("ATFCSH " + header); await this.cmd("ATFCSD 300000"); await this.cmd("ATFCSM1");
+    // STN (FRPM rev F, sec 11-12): flow control is only sent for a first frame whose ID matches a flow-control
+    // filter (default 7E8/7F8, so 504 never qualified) and, once pairs exist, only to the paired Tx ID.
+    await this.stCmd("STFFCA " + rx + ",7FF", "STFAFC " + rx + ",7FF");   // treat first frames on rx as ours
+    await this.stCmd("STCFCPA " + header + "," + rx, "STCAFCP " + header + "," + rx);   // answer rx's first frame on header
+    await this.cmd("ATFCSH " + header); await this.cmd("ATFCSD 300000"); await this.cmd("ATFCSM1");   // ELM fallback
     for (const s of seq) {
       if (s[0] === "~") { await wait(+s.slice(1)); continue; }
       this.raw = []; await this.cmd(s, 2500);
       const all = this.raw.map(l => l.replace(/\s/g, "").toUpperCase()); this.raw = null;
-      const p = isotp(all.filter(l => l.startsWith(rx)).map(l => l.slice(rx.length)));
-      log("UDS " + header + " " + s + " -> " + (p ? p.match(/../g).join(" ") : (all.join(" ") || "(no reply)")) + decodeUDS(p));
+      const mine = all.filter(l => l.startsWith(rx)).map(l => l.slice(rx.length));
+      const p = isotp(mine);
+      const ff = mine.find(f => f[0] === "1"), need = ff ? parseInt(ff.slice(1, 4), 16) : 0;
+      const part = (ff && p.length < need * 2) ? "   [partial: " + p.length / 2 + " of " + need + " bytes; raw " + all.join(" ") + "]" : "";
+      log("UDS " + header + " " + s + " -> " + (p ? p.match(/../g).join(" ") : (all.join(" ") || "(no reply)")) + decodeUDS(p) + part);
     }
-    await this.cmd("ATFCSM0"); await this.cmd("STFCP");   // back to defaults, receiving every ID
+    await this.stCmd("STCFCPC", "STCCFCP"); await this.stCmd("STFFCC", "STFCFC");   // drop our pair + filter
+    await this.cmd("ATAR"); await this.cmd("ATFCSM0"); await this.cmd("STFCP");   // back to defaults, receiving every ID
+  }
+  async stCmd(s, old) {                                 // newer ST name first; if the chip answers "?", try the older name
+    this.raw = []; await this.cmd(s); const bad = this.raw.some(l => l.includes("?")); this.raw = null;
+    if (bad && old) { this.raw = []; await this.cmd(old); const bad2 = this.raw.some(l => l.includes("?")); this.raw = null; log("  " + s + " ? -> " + old + (bad2 ? " ?" : " ok")); }
   }
   async pulse(header, gapMs) {                          // horn on/off as raw frames, no waiting for replies = shortest possible pulse
     await this.cmd("STFCP"); await this.cmd("ATCAF0"); await this.cmd("ATR0"); await this.cmd("ATSH " + header);

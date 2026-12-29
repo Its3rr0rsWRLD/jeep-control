@@ -57,11 +57,11 @@ Not needed for the app; kept here for reference.
 |---|---|---|---|
 | Extended session | `1003` | ✅ | Reply `50 03 00 14 00 C8` (P2 20 ms, P2* 200). |
 | Cabin temp | `22A010` | ✅ | Reply `62 A0 10 6B 90 E5…` → `0x6B` − 54 ≈ 53 °F. Confirm against real cabin temp. |
-| BCM config 1 (CSM1) | `220146` | ⚠️ partial | `62 01 46 10 30 76…` — first frame only (3 of 8 bytes). Flow-control fix pushed; retest for full bitmap. |
-| BCM config 2 (CSM2) | `220147` | ⚠️ partial | `62 01 47 B4 80 00…` — same. |
+| BCM config 1 (CSM1) | `220146` | ⚠️ partial — retest | `62 01 46 10 30 76…` — first frame only (`504 10 0B…` = 11 bytes, no consecutive frames). ATFCSM1 alone didn't help: the STN only sends flow control for first frames matching a flow-control filter (default 7E8/7F8). Now adds `STFFCA 504,7FF` + `STCFCPA 620,504` before the read, clears with `STCFCPC` / `STFFCC` / `ATAR` after (old names STFAFC / STCAFCP tried if the chip answers `?`). |
+| BCM config 2 (CSM2) | `220147` | ⚠️ partial — retest | `62 01 47 B4 80 00…` — same; same STN flow-control change. Log now shows `[partial: X of N bytes; raw …]` if it's still cut short. |
 | AUX config | `22A051` | ✅ | `62 A0 51 00 30 83` (complete, single frame). |
 
-Routing that made reads work: pass only reply ID `504` (STFAP 504,7FF); for multi-frame replies send flow control `30 00 00` to `620` (ATFCSH 620 / ATFCSD 300000 / ATFCSM1).
+Routing that made reads work: pass only reply ID `504` (STFAP 504,7FF); for multi-frame replies send flow control `30 00 00` to `620` (STN: STFFCA 504,7FF + STCFCPA 620,504; ELM fallback ATFCSH 620 / ATFCSD 300000 / ATFCSM1). Source: OBDLink FRPM rev F, sections 11.2 / 12.0.
 
 ## Live status reads (listen-only)
 
